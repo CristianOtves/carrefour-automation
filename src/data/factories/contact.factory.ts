@@ -1,0 +1,72 @@
+export type FrenchContact = {
+  salutation: 'M' | 'MME';
+  firstName: string;
+  lastName: string;
+};
+
+export type FrenchPhones = {
+  landline: string;
+  mobile: string;
+};
+
+// Returns the result of 'generateFrenchContact'.
+export function generateFrenchContact(): FrenchContact {
+  const maleFirstNames = ['Julien', 'Thomas', 'Lucas', 'Pierre', 'Nicolas', 'Antoine'];
+  const femaleFirstNames = ['Sophie', 'Camille', 'Claire', 'Marie', 'Laura', 'Julie'];
+  const lastNames = ['Morel', 'Dubois', 'Lefevre', 'Girard', 'Lambert', 'Roux', 'Fontaine', 'Chevalier'];
+
+  const isMale = Math.random() > 0.5;
+  const firstName = isMale
+    ? maleFirstNames[Math.floor(Math.random() * maleFirstNames.length)]
+    : femaleFirstNames[Math.floor(Math.random() * femaleFirstNames.length)];
+
+  const salutation: FrenchContact['salutation'] = isMale ? 'M' : 'MME';
+  const lastName = lastNames[Math.floor(Math.random() * lastNames.length)];
+
+  return { salutation, firstName, lastName };
+}
+
+// Returns the result of 'generateFrenchPhones'.
+export function generateFrenchPhones(): FrenchPhones {
+  const randomDigits = (length: number) =>
+    Array.from({ length }, () => Math.floor(Math.random() * 10)).join('');
+
+  const landlinePrefixes = ['01', '02', '03', '04', '05'];
+  const mobilePrefixes = ['06', '07'];
+
+  const landline =
+    landlinePrefixes[Math.floor(Math.random() * landlinePrefixes.length)] + randomDigits(8);
+  const mobile =
+    mobilePrefixes[Math.floor(Math.random() * mobilePrefixes.length)] + randomDigits(8);
+
+  return { landline, mobile };
+}
+
+// Returns the result of 'generateUniqueEmail'.
+export function generateUniqueEmail(): string {
+  const base = 'shrirang.patherwalkar';
+  const domain = '@osf.digital';
+  const randomNumber = Math.floor(Math.random() * 1000);
+  return `${base}+${randomNumber}${domain}`;
+}
+
+export type RegistrationContactProfile = FrenchContact &
+  FrenchPhones & {
+    email: string;
+  };
+
+// Returns the result of 'generateRegistrationContactProfile'.
+export function generateRegistrationContactProfile(): RegistrationContactProfile {
+  const contact = generateFrenchContact();
+  const phones = generateFrenchPhones();
+  const email = generateUniqueEmail();
+
+  return {
+    salutation: contact.salutation,
+    firstName: contact.firstName,
+    lastName: contact.lastName,
+    landline: phones.landline,
+    mobile: phones.mobile,
+    email,
+  };
+}

@@ -1,0 +1,482 @@
+# Instructions
+
+- Following Playwright test failed.
+- Explain why, be concise, respect Playwright best practices.
+- Provide a snippet of code with the fix, if possible.
+
+# Test info
+
+- Name: e2e\verification\sf-registration-verification.spec.ts >> [SF-VERIFY] registered account is searchable in Salesforce
+- Location: tests\e2e\verification\sf-registration-verification.spec.ts:6:5
+
+# Error details
+
+```
+Test timeout of 180000ms exceeded.
+```
+
+# Page snapshot
+
+```yaml
+- generic:
+  - generic:
+    - generic [ref=e2]:
+      - generic [ref=e3]:
+        - link "Skip to Navigation" [ref=e4] [cursor=pointer]:
+          - /url: javascript:void(0);
+        - link "Skip to Main Content" [ref=e5] [cursor=pointer]:
+          - /url: javascript:void(0);
+        - generic [ref=e8]:
+          - generic [ref=e9]: Welcome to the refreshed Commerce app! The refreshed Commerce app provides all the functionality of Commerce with new navigation, menus, and features designed to simplify online store management.
+          - link "Learn more in Salesforce Help." [ref=e10] [cursor=pointer]:
+            - /url: https://help.salesforce.com/s/articleView?id=commerce.comm_refreshed_app.htm&type=5
+          - link "Close" [ref=e11] [cursor=pointer]:
+            - /url: javascript:void(0);
+            - generic [ref=e13]:
+              - img [ref=e15]
+              - generic [ref=e18]: Close
+        - generic [ref=e22]:
+          - generic [ref=e26]:
+            - button "Toggle Panel" [ref=e30] [cursor=pointer]:
+              - img [ref=e34]
+              - generic [ref=e37]: Menu
+            - generic [ref=e42]:
+              - img [ref=e46]
+              - generic [ref=e50]: Sandbox (UAT)
+          - button "Show menu" [ref=e59] [cursor=pointer]:
+            - img [ref=e61]
+            - generic [ref=e64]: Show menu
+        - generic [ref=e65]:
+          - button "Search" [ref=e71]:
+            - img [ref=e73]
+            - text: Search...
+          - navigation "Global Header" [ref=e76]:
+            - list [ref=e78]:
+              - listitem [ref=e79]:
+                - group [ref=e80]:
+                  - button "Add favorite" [ref=e82] [cursor=pointer]:
+                    - generic [ref=e83]:
+                      - img [ref=e87]
+                      - tooltip "Add favorite"
+                  - button "Favorites list" [ref=e91] [cursor=pointer]:
+                    - generic [ref=e92]:
+                      - img [ref=e96]
+                      - tooltip "Favorites list"
+              - listitem [ref=e99]:
+                - button "Global Actions" [disabled] [ref=e101]:
+                  - img [ref=e105]
+              - listitem [ref=e108]:
+                - button "Guidance Center" [ref=e110] [cursor=pointer]:
+                  - generic [ref=e111]:
+                    - img [ref=e115]
+                    - tooltip "Guidance Center"
+              - listitem [ref=e118]:
+                - button "Salesforce Help" [ref=e121] [cursor=pointer]:
+                  - generic [ref=e122]:
+                    - img [ref=e126]
+                    - tooltip "Salesforce Help"
+              - listitem [ref=e129]:
+                - button "Setup" [ref=e135] [cursor=pointer]:
+                  - generic [ref=e136]:
+                    - img [ref=e140]
+                    - tooltip "Setup"
+              - listitem [ref=e143]:
+                - button "Notifications" [ref=e146] [cursor=pointer]:
+                  - generic [ref=e147]:
+                    - img [ref=e152]
+                    - tooltip "Notifications"
+              - listitem [ref=e156]:
+                - button "View profile" [ref=e159] [cursor=pointer]:
+                  - generic [ref=e160]:
+                    - tooltip "View profile"
+      - generic [ref=e164]:
+        - generic [ref=e167]:
+          - generic [ref=e169]:
+            - navigation "App" [ref=e170]:
+              - button "App Launcher" [ref=e172] [cursor=pointer]:
+                - generic [ref=e183]: App Launcher
+            - heading "Commerce Promocash" [level=1] [ref=e184]:
+              - generic "Commerce Promocash" [ref=e185]
+          - navigation "Global" [ref=e188]:
+            - list [ref=e189]:
+              - listitem [ref=e190]:
+                - link "Home" [ref=e191] [cursor=pointer]:
+                  - /url: /lightning/page/home
+                  - generic [ref=e192]: Home
+              - listitem [ref=e193]:
+                - link "Store" [ref=e194] [cursor=pointer]:
+                  - /url: /lightning/n/standard-CommerceStores
+                  - generic [ref=e195]: Store
+              - listitem [ref=e196] [cursor=pointer]:
+                - link "Accounts" [ref=e197]:
+                  - /url: /lightning/o/Account/home
+                  - generic [ref=e198]: Accounts
+                - button "Accounts List" [ref=e202]:
+                  - img [ref=e206]
+                  - generic [ref=e209]: Accounts List
+              - listitem [ref=e210]:
+                - link "Contacts" [ref=e211] [cursor=pointer]:
+                  - /url: /lightning/o/Contact/home
+                  - generic [ref=e212]: Contacts
+                - button "Contacts List" [ref=e216] [cursor=pointer]:
+                  - img [ref=e220]
+                  - generic [ref=e223]: Contacts List
+              - listitem [ref=e224]:
+                - link "Order Summaries" [ref=e225] [cursor=pointer]:
+                  - /url: /lightning/o/OrderSummary/home
+                  - generic [ref=e226]: Order Summaries
+                - button "Order Summaries List" [ref=e230] [cursor=pointer]:
+                  - img [ref=e234]
+                  - generic [ref=e237]: Order Summaries List
+              - listitem [ref=e238]:
+                - link "Magasins" [ref=e239] [cursor=pointer]:
+                  - /url: /lightning/o/Magasin__c/home
+                  - generic [ref=e240]: Magasins
+                - button "Magasins List" [ref=e244] [cursor=pointer]:
+                  - img [ref=e248]
+                  - generic [ref=e251]: Magasins List
+              - listitem [ref=e252]:
+                - link "Factures" [ref=e253] [cursor=pointer]:
+                  - /url: /lightning/o/Facture__c/home
+                  - generic [ref=e254]: Factures
+                - button "Factures List" [ref=e258] [cursor=pointer]:
+                  - img [ref=e262]
+                  - generic [ref=e265]: Factures List
+              - listitem [ref=e266]:
+                - link "Products" [ref=e267] [cursor=pointer]:
+                  - /url: /lightning/o/Product2/home
+                  - generic [ref=e268]: Products
+                - button "Products List" [ref=e272] [cursor=pointer]:
+                  - img [ref=e276]
+                  - generic [ref=e279]: Products List
+              - listitem [ref=e280]:
+                - link "Dashboards" [ref=e281] [cursor=pointer]:
+                  - /url: /lightning/o/Dashboard/home
+                  - generic [ref=e282]: Dashboards
+                - button "Dashboards List" [ref=e286] [cursor=pointer]:
+                  - img [ref=e290]
+                  - generic [ref=e293]: Dashboards List
+              - listitem [ref=e294]:
+                - button "Show more navigation items" [ref=e296] [cursor=pointer]:
+                  - generic [ref=e297]: More
+                  - img [ref=e301]
+                  - generic [ref=e304]: Show more navigation items
+              - listitem [ref=e305]:
+                - button "Edit nav items" [ref=e307] [cursor=pointer]:
+                  - img [ref=e309]
+                  - generic [ref=e312]: Edit nav items
+        - main [ref=e314]:
+          - generic [ref=e324]:
+            - generic [ref=e326]:
+              - generic [ref=e327]:
+                - generic [ref=e329]:
+                  - img [ref=e333]
+                  - generic [ref=e334]:
+                    - heading "Accounts" [level=1] [ref=e338]
+                    - generic [ref=e339]:
+                      - generic [ref=e341] [cursor=pointer]:
+                        - heading "Accounts Recently Viewed" [level=1] [ref=e342]:
+                          - generic [ref=e343]: Accounts
+                          - generic [ref=e344]: Recently Viewed
+                        - 'button "Select a List View: Accounts" [ref=e347]':
+                          - img [ref=e349]
+                          - generic [ref=e352]: "Select a List View: Accounts"
+                      - button "This list is pinned." [disabled] [ref=e356] [cursor=pointer]:
+                        - img [ref=e358]
+                        - generic [ref=e361]: This list is pinned.
+                - list [ref=e364]:
+                  - listitem [ref=e365]:
+                    - button "New" [ref=e366] [cursor=pointer]:
+                      - generic "New" [ref=e367]
+                  - listitem [ref=e368]:
+                    - button "Assign Label" [ref=e369] [cursor=pointer]:
+                      - generic "Assign Label" [ref=e370]
+                  - listitem [ref=e371]:
+                    - button "Créer avec SIRET" [ref=e372] [cursor=pointer]:
+                      - generic "Créer avec SIRET" [ref=e373]
+                  - listitem [ref=e374]:
+                    - button "Activer Compte dans Magasin" [ref=e375] [cursor=pointer]:
+                      - generic "Activer Compte dans Magasin" [ref=e376]
+              - generic [ref=e377]:
+                - paragraph [ref=e379]:
+                  - generic [ref=e381]:
+                    - status "Recently Viewed" [ref=e382]: 0 items •
+                    - text: Updated il y a 2 minutes
+                - generic [ref=e388]:
+                  - generic [ref=e389]: Search this list...
+                  - generic [ref=e390]:
+                    - searchbox "Search this list..." [ref=e391]: Hexa Digital SASU
+                    - generic:
+                      - img
+                    - button "Clear" [ref=e392] [cursor=pointer]:
+                      - img [ref=e394]
+                      - generic [ref=e397]: Clear
+                - generic [ref=e398]:
+                  - button "List View Controls" [ref=e402] [cursor=pointer]:
+                    - img [ref=e404]
+                    - img [ref=e408]
+                    - generic [ref=e411]: List View Controls
+                  - button "Select list display" [ref=e414] [cursor=pointer]:
+                    - img [ref=e416]
+                    - img [ref=e420]
+                    - generic [ref=e423]: Select list display
+                  - generic [ref=e425]:
+                    - button "Refresh" [ref=e428] [cursor=pointer]:
+                      - img [ref=e430]
+                      - generic [ref=e433]: Refresh
+                    - button "Column sort is disabled. To sort columns, a list view needs at least one row and two columns." [ref=e436] [cursor=pointer]:
+                      - img [ref=e438]
+                      - generic [ref=e441]: Column sort is disabled. To sort columns, a list view needs at least one row and two columns.
+                    - button "Inline Edit is disabled. To edit, filter by one record type." [ref=e444] [cursor=pointer]:
+                      - img [ref=e446]
+                      - generic [ref=e449]: Inline Edit is disabled. To edit, filter by one record type.
+                    - group [ref=e450]:
+                      - generic [ref=e452]:
+                        - generic:
+                          - generic:
+                            - button "Charts" [disabled]:
+                              - generic:
+                                - img
+                              - generic: Charts
+                        - generic:
+                          - generic:
+                            - button "Filters" [disabled]:
+                              - generic:
+                                - img
+                              - generic: Filters
+            - generic [ref=e460]:
+              - img [ref=e461]
+              - generic [ref=e528]:
+                - paragraph [ref=e529]: Nothing to see here
+                - paragraph [ref=e530]: There's nothing in your list yet. Try adding a new record.
+    - dialog "Search..." [ref=e535]:
+      - generic [ref=e537]:
+        - heading "Search..." [level=2] [ref=e538]
+        - generic [ref=e539]:
+          - generic [ref=e540]:
+            - generic [ref=e541]:
+              - alert [ref=e542]: Enter a valid term and try again
+              - generic [ref=e543]:
+                - generic [ref=e544]: Search by object type
+                - generic [ref=e549]:
+                  - combobox "Search by object type" [active] [ref=e552]: Hexa Digital SASU
+                  - generic:
+                    - generic:
+                      - generic:
+                        - generic:
+                          - img
+                - status
+            - generic [ref=e555]:
+              - generic [ref=e556]: Search...
+              - generic [ref=e557]:
+                - searchbox "Search..." [ref=e558]
+                - generic:
+                  - img
+          - generic [ref=e559]:
+            - generic [ref=e562]:
+              - listbox "Suggestions" [ref=e563]:
+                - generic [ref=e564]:
+                  - option "accounts in France" [ref=e565] [cursor=pointer]:
+                    - img [ref=e570]
+                    - generic [ref=e575]: accounts in France
+                  - generic [ref=e576]: accounts in France
+                - generic [ref=e577]:
+                  - option "accounts in BOULOGNE SUR MER" [ref=e578] [cursor=pointer]:
+                    - img [ref=e583]
+                    - generic [ref=e588]: accounts in BOULOGNE SUR MER
+                  - generic [ref=e589]: accounts in BOULOGNE SUR MER
+                - generic [ref=e590]:
+                  - option "accounts with account type analyst" [ref=e591] [cursor=pointer]:
+                    - img [ref=e596]
+                    - generic [ref=e601]: accounts with account type analyst
+                  - generic [ref=e602]: accounts with account type analyst
+                - generic [ref=e604]:
+                  - option "Suivi des commandes et besoins de réapprovisionnement Dashboard" [ref=e605] [cursor=pointer]:
+                    - img [ref=e610]
+                    - generic [ref=e611]:
+                      - generic [ref=e613]: Suivi des commandes et besoins de réapprovisionnement
+                      - generic [ref=e615]: Dashboard
+                  - generic [ref=e616]: Suivi des commandes et besoins de réapprovisionnement
+                - generic [ref=e617]:
+                  - option "1 - Page d'accueil Dashboard" [ref=e618] [cursor=pointer]:
+                    - img [ref=e623]
+                    - generic [ref=e624]:
+                      - generic [ref=e626]: 1 - Page d'accueil
+                      - generic [ref=e628]: Dashboard
+                  - generic [ref=e629]: 1 - Page d'accueil
+                - generic [ref=e630]:
+                  - option "Lumière Technologies SASU Account • 000269811" [ref=e631] [cursor=pointer]:
+                    - img [ref=e636]
+                    - generic [ref=e637]:
+                      - generic [ref=e639]: Lumière Technologies SASU
+                      - generic [ref=e641]: Account • 000269811
+                  - generic [ref=e642]: Lumière Technologies SASU
+                - generic [ref=e643]:
+                  - option "Shrirang Patherwalkar User" [ref=e644] [cursor=pointer]:
+                    - generic [ref=e649]:
+                      - generic [ref=e651]: Shrirang Patherwalkar
+                      - generic [ref=e653]: User
+                  - generic [ref=e654]: Shrirang Patherwalkar
+                - generic [ref=e656]:
+                  - option "Tous les résumés de commande , Order Summaries List To move to the pop-up, press the Tab key." [selected] [ref=e657] [cursor=pointer]:
+                    - img [ref=e662]
+                    - generic [ref=e665]:
+                      - generic [ref=e667]: Tous les résumés de commande
+                      - generic [ref=e669]: Order Summaries List
+                  - generic [ref=e670]: Tous les résumés de commande
+                  - generic [ref=e671]: ","
+                  - generic [ref=e672]: To move to the pop-up, press the Tab key.
+                - generic [ref=e673]:
+                  - option "Administrateurs People List" [ref=e674] [cursor=pointer]:
+                    - img [ref=e679]
+                    - generic [ref=e682]:
+                      - generic [ref=e684]: Administrateurs
+                      - generic [ref=e686]: People List
+                  - generic [ref=e687]: Administrateurs
+                - generic [ref=e688]:
+                  - option "3 - Clients sans adresses Contacts List" [ref=e689] [cursor=pointer]:
+                    - img [ref=e694]
+                    - generic [ref=e697]:
+                      - generic [ref=e699]: 3 - Clients sans adresses
+                      - generic [ref=e701]: Contacts List
+                  - generic [ref=e702]: 3 - Clients sans adresses
+              - status:
+                - generic [ref=e704]: To scroll through your search results, press the arrow keys.
+            - region "List View Preview" [ref=e706]:
+              - generic [ref=e707]:
+                - generic [ref=e708]:
+                  - generic [ref=e711]:
+                    - img "Order Summaries" [ref=e714]
+                    - heading "Tous les résumés de commande" [level=2] [ref=e716]:
+                      - link "Tous les résumés de commande" [ref=e717] [cursor=pointer]:
+                        - /url: javascript:void(0);
+                  - paragraph [ref=e721]:
+                    - status "Tous les résumés de commande" [ref=e724]: 15+ items
+                - generic [ref=e728]:
+                  - generic [ref=e729]:
+                    - generic [ref=e730]: "Sorted by:"
+                    - text: Order Summary ID
+                  - listbox "Select an item from this list to open it." [ref=e735]:
+                    - option "1OsKI000000Lq3S0AS 0000198283 PANDA D OR GAILLAC Le 13/04/2026 entre 00:00 et 05:00" [ref=e736] [cursor=pointer]:
+                      - generic [ref=e737]:
+                        - generic [ref=e738]: 1OsKI000000Lq3S0AS
+                        - link "0000198283" [ref=e741]:
+                          - /url: /lightning/r/1OsKI000000Lq3S0AS/view
+                      - generic [ref=e742]:
+                        - generic [ref=e743]: PANDA D OR GAILLAC
+                        - generic [ref=e745]: Le 13/04/2026 entre 00:00 et 05:00
+                    - option "1OsKI000000Lq3N0AS 0000198282 Trading company Le 15/04/2026 entre 06:30 et 13:00" [ref=e746] [cursor=pointer]:
+                      - generic [ref=e747]:
+                        - generic [ref=e748]: 1OsKI000000Lq3N0AS
+                        - link "0000198282" [ref=e751]:
+                          - /url: /lightning/r/1OsKI000000Lq3N0AS/view
+                      - generic [ref=e752]:
+                        - generic [ref=e753]: Trading company
+                        - generic [ref=e755]: Le 15/04/2026 entre 06:30 et 13:00
+                    - option "1OsKI000000Lq3I0AS 0000198280 Trading company Le 13/04/2026 entre 00:00 et 03:00" [ref=e756] [cursor=pointer]:
+                      - generic [ref=e757]:
+                        - generic [ref=e758]: 1OsKI000000Lq3I0AS
+                        - link "0000198280" [ref=e761]:
+                          - /url: /lightning/r/1OsKI000000Lq3I0AS/view
+                      - generic [ref=e762]:
+                        - generic [ref=e763]: Trading company
+                        - generic [ref=e765]: Le 13/04/2026 entre 00:00 et 03:00
+                    - option "1OsKI000000Lq3D0AS 0000198278 testing account boulogne with a long name for testing purposes Le 15/04/2026 entre 02:00 et 07:30" [ref=e766] [cursor=pointer]:
+                      - generic [ref=e767]:
+                        - generic [ref=e768]: 1OsKI000000Lq3D0AS
+                        - link "0000198278" [ref=e771]:
+                          - /url: /lightning/r/1OsKI000000Lq3D0AS/view
+                      - generic [ref=e772]:
+                        - generic [ref=e773]: testing account boulogne with a long name for testing purposes
+                        - generic [ref=e775]: Le 15/04/2026 entre 02:00 et 07:30
+                    - option "1OsKI000000Lq1v0AC 0000198275 PCB-2229 Le 08/04/2026 entre 08:00 et 10:00" [ref=e776] [cursor=pointer]:
+                      - generic [ref=e777]:
+                        - generic [ref=e778]: 1OsKI000000Lq1v0AC
+                        - link "0000198275" [ref=e781]:
+                          - /url: /lightning/r/1OsKI000000Lq1v0AC/view
+                      - generic [ref=e782]:
+                        - generic [ref=e783]: PCB-2229
+                        - generic [ref=e785]: Le 08/04/2026 entre 08:00 et 10:00
+                    - option "1OsKI000000Lq1q0AC 0000198274 HB DEPANNAGE TEST Le 31/03/2026 entre 08:00 et 10:00" [ref=e786] [cursor=pointer]:
+                      - generic [ref=e787]:
+                        - generic [ref=e788]: 1OsKI000000Lq1q0AC
+                        - link "0000198274" [ref=e791]:
+                          - /url: /lightning/r/1OsKI000000Lq1q0AC/view
+                      - generic [ref=e792]:
+                        - generic [ref=e793]: HB DEPANNAGE TEST
+                        - generic [ref=e795]: Le 31/03/2026 entre 08:00 et 10:00
+                    - option "1OsKI000000Lq1l0AC 0000198273 HB DEPANNAGE TEST Le 01/04/2026 entre 08:00 et 10:00" [ref=e796] [cursor=pointer]:
+                      - generic [ref=e797]:
+                        - generic [ref=e798]: 1OsKI000000Lq1l0AC
+                        - link "0000198273" [ref=e801]:
+                          - /url: /lightning/r/1OsKI000000Lq1l0AC/view
+                      - generic [ref=e802]:
+                        - generic [ref=e803]: HB DEPANNAGE TEST
+                        - generic [ref=e805]: Le 01/04/2026 entre 08:00 et 10:00
+                    - option "1OsKI000000Lq1g0AC 0000198272 HB DEPANNAGE TEST Le 24/03/2026 entre 08:00 et 10:00" [ref=e806] [cursor=pointer]:
+                      - generic [ref=e807]:
+                        - generic [ref=e808]: 1OsKI000000Lq1g0AC
+                        - link "0000198272" [ref=e811]:
+                          - /url: /lightning/r/1OsKI000000Lq1g0AC/view
+                      - generic [ref=e812]:
+                        - generic [ref=e813]: HB DEPANNAGE TEST
+                        - generic [ref=e815]: Le 24/03/2026 entre 08:00 et 10:00
+                    - option "1OsKI000000Lq1b0AC 0000198270 HOTEL TEST AHMED Le 20/03/2026 entre 00:00 et 03:30" [ref=e816] [cursor=pointer]:
+                      - generic [ref=e817]:
+                        - generic [ref=e818]: 1OsKI000000Lq1b0AC
+                        - link "0000198270" [ref=e821]:
+                          - /url: /lightning/r/1OsKI000000Lq1b0AC/view
+                      - generic [ref=e822]:
+                        - generic [ref=e823]: HOTEL TEST AHMED
+                        - generic [ref=e825]: Le 20/03/2026 entre 00:00 et 03:30
+                    - option "1OsKI000000Lq1W0AS 0000198269 HOTEL TEST AHMED Le 20/03/2026 entre 00:00 et 03:30" [ref=e826] [cursor=pointer]:
+                      - generic [ref=e827]:
+                        - generic [ref=e828]: 1OsKI000000Lq1W0AS
+                        - link "0000198269" [ref=e831]:
+                          - /url: /lightning/r/1OsKI000000Lq1W0AS/view
+                      - generic [ref=e832]:
+                        - generic [ref=e833]: HOTEL TEST AHMED
+                        - generic [ref=e835]: Le 20/03/2026 entre 00:00 et 03:30
+                    - option "1OsKI000000Lq1R0AS 0000198267 HOTEL TEST AHMED Le 18/03/2026 entre 07:00 et 12:30" [ref=e836] [cursor=pointer]:
+                      - generic [ref=e837]:
+                        - generic [ref=e838]: 1OsKI000000Lq1R0AS
+                        - link "0000198267" [ref=e841]:
+                          - /url: /lightning/r/1OsKI000000Lq1R0AS/view
+                      - generic [ref=e842]:
+                        - generic [ref=e843]: HOTEL TEST AHMED
+                        - generic [ref=e845]: Le 18/03/2026 entre 07:00 et 12:30
+                    - option "1OsKI000000Lq1M0AS 0000198266 HOTEL TEST AHMED Le 18/03/2026 entre 14:00 et 18:00" [ref=e846] [cursor=pointer]:
+                      - generic [ref=e847]:
+                        - generic [ref=e848]: 1OsKI000000Lq1M0AS
+                        - link "0000198266" [ref=e851]:
+                          - /url: /lightning/r/1OsKI000000Lq1M0AS/view
+                      - generic [ref=e852]:
+                        - generic [ref=e853]: HOTEL TEST AHMED
+                        - generic [ref=e855]: Le 18/03/2026 entre 14:00 et 18:00
+                    - option "1OsKI000000Lq1H0AS 0000198265 HOTEL TEST AHMED Le 18/03/2026 entre 07:00 et 12:30" [ref=e856] [cursor=pointer]:
+                      - generic [ref=e857]:
+                        - generic [ref=e858]: 1OsKI000000Lq1H0AS
+                        - link "0000198265" [ref=e861]:
+                          - /url: /lightning/r/1OsKI000000Lq1H0AS/view
+                      - generic [ref=e862]:
+                        - generic [ref=e863]: HOTEL TEST AHMED
+                        - generic [ref=e865]: Le 18/03/2026 entre 07:00 et 12:30
+                    - option "1OsKI000000Lq0x0AC 0000198264 HOTEL TEST AHMED Le 18/03/2026 entre 10:00 et 12:00" [ref=e866] [cursor=pointer]:
+                      - generic [ref=e867]:
+                        - generic [ref=e868]: 1OsKI000000Lq0x0AC
+                        - link "0000198264" [ref=e871]:
+                          - /url: /lightning/r/1OsKI000000Lq0x0AC/view
+                      - generic [ref=e872]:
+                        - generic [ref=e873]: HOTEL TEST AHMED
+                        - generic [ref=e875]: Le 18/03/2026 entre 10:00 et 12:00
+                    - option "1OsKI000000Lq0s0AC 0000198263 HOTEL TEST AHMED Le 18/03/2026 entre 08:00 et 10:00" [ref=e876] [cursor=pointer]:
+                      - generic [ref=e877]:
+                        - generic [ref=e878]: 1OsKI000000Lq0s0AC
+                        - link "0000198263" [ref=e881]:
+                          - /url: /lightning/r/1OsKI000000Lq0s0AC/view
+                      - generic [ref=e882]:
+                        - generic [ref=e883]: HOTEL TEST AHMED
+                        - generic [ref=e885]: Le 18/03/2026 entre 08:00 et 10:00
+  - generic:
+    - status
+```

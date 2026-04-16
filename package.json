@@ -1,0 +1,27 @@
+{
+  "name": "pw-testpilot",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test:baseline": "npx playwright test tests/e2e/registration-to-sf-e2e.spec.ts --project=chromium --workers=1",
+    "test:baseline:headed": "npx playwright test tests/e2e/registration-to-sf-e2e.spec.ts --project=chromium --workers=1 --headed",
+    "test:baseline:debug": "npx playwright test tests/e2e/registration-to-sf-e2e.spec.ts --project=chromium --workers=1 --debug",
+    "test:sf:setup": "npx playwright test tests/auth.setup.ts --project=setup --workers=1",
+    "test:sf:verify": "npx playwright test tests/e2e/registration-to-sf-e2e.spec.ts --project=chromium --workers=1",
+    "test:sf:verify:nodeps": "npx playwright test tests/e2e/registration-to-sf-e2e.spec.ts --project=chromium --workers=1",
+    "report:open": "npx playwright show-report playwright-report"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "@playwright/test": "^1.59.1",
+    "@types/node": "^25.5.2"
+  },
+  "dependencies": {
+    "axios": "^1.15.0",
+    "jsonwebtoken": "^9.0.3"
+  }
+}
