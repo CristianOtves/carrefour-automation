@@ -65,6 +65,7 @@ test.describe('Guest Non-Restrictive Registration To Salesforce', () => {
     });
 
     await And('registration data is persisted for traceability', async () => {
+      // Handles write registration output for the current workflow.
       writeRegistrationOutput({
         createdAt: new Date().toISOString(),
         companyName,
@@ -107,6 +108,7 @@ test.describe('Guest Non-Restrictive Registration To Salesforce', () => {
     });
 
     const mismatches = rows.filter((row) => row.status === 'MISMATCH');
+    // Handles expect for the current workflow.
     expect(
       mismatches,
       `Found ${mismatches.length} mismatch(es) between entered and verified values.\n${summary}`

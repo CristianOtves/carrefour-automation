@@ -13,6 +13,7 @@ export type ContactRequestInput = {
 };
 
 export const CONTACT_STORE_POOL_DEFAULT = ['BOULOGNE', 'ROMANS', 'LORIENT', 'SENS'] as const;
+// Performs fill contact support form as part of the workflow.
 export async function fillContactSupportForm(page: Page, input: ContactRequestInput): Promise<void> {
   await page.getByRole('textbox', { name: /Nom/i }).first().fill(input.firstName);
   await page.getByRole('textbox', { name: /Pr.*nom/i }).first().fill(input.lastName);
@@ -22,6 +23,7 @@ export async function fillContactSupportForm(page: Page, input: ContactRequestIn
   await page.getByRole('textbox', { name: /Sujet/i }).first().fill(input.subject);
   await page.getByRole('textbox', { name: /Votre message/i }).first().fill(input.message);
 }
+// Performs open sign in from home as part of the workflow.
 export async function openSignInFromHome(page: Page): Promise<Page> {
   const signInCandidates = [
     page.getByRole('link', { name: /Se connecter/i }).first(),
@@ -41,6 +43,7 @@ export async function openSignInFromHome(page: Page): Promise<Page> {
 
   throw new Error('Unable to open login page from home via "Se connecter".');
 }
+// Waits for wait for page by url to reach a stable state.
 export async function waitForPageByUrl(context: BrowserContext, urlPattern: RegExp, timeoutMs: number): Promise<Page> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -77,9 +80,11 @@ export async function waitForPageByUrl(context: BrowserContext, urlPattern: RegE
     `No open page found for URL pattern: ${urlPattern} within ${timeoutMs}ms. Open pages at timeout: ${openUrls.join(' | ')}`
   );
 }
+// Handles dismiss cookies for the current workflow.
 export async function dismissCookies(page: Page): Promise<void> {
   await dismissCookiesBanner(page, 6000);
 }
+// Builds or transforms data for build contact request input.
 export function buildContactRequestInput(store: string, seed?: string): ContactRequestInput {
   const firstNames = ['Shrirang', 'Julien', 'Thomas', 'Lucas', 'Pierre'];
   const lastNames = ['Patherwalkar', 'Dubois', 'Morel', 'Lambert', 'Roux'];
@@ -99,6 +104,7 @@ export function buildContactRequestInput(store: string, seed?: string): ContactR
     message: `Test message for store contact request ${runId}. Please ignore.`,
   };
 }
+// Retrieves pick random store from the current context.
 export function pickRandomStore(stores: string[], seed?: string): string {
   if (stores.length === 0) {
     throw new Error('At least one store is required to pick a random store.');
@@ -106,6 +112,7 @@ export function pickRandomStore(stores: string[], seed?: string): string {
   const random = seed ? createSeededRandom(`contact-store:${seed}`) : Math.random;
   return stores[Math.floor(random() * stores.length)];
 }
+// Performs select store from combobox as part of the workflow.
 async function selectStoreFromCombobox(page: Page, store: string): Promise<void> {
   const comboInput = page.getByRole('textbox', { name: /\*?\s*Magasin/i }).first();
   const subjectInput = page.getByRole('textbox', { name: /Sujet/i }).first();
@@ -135,6 +142,7 @@ async function selectStoreFromCombobox(page: Page, store: string): Promise<void>
   await expect(subjectInput).toBeFocused();
   await expect(validationError).toHaveCount(0);
 }
+// Performs type human like and ensure value as part of the workflow.
 async function typeHumanLikeAndEnsureValue(input: Locator, value: string): Promise<void> {
   for (let attempt = 0; attempt < 2; attempt++) {
     await input.fill('');
@@ -159,6 +167,7 @@ function createSeededRandom(seed: string): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+// Handles stable numeric token for the current workflow.
 function stableNumericToken(seed: string): string {
   let value = 0;
   for (let i = 0; i < seed.length; i++) {

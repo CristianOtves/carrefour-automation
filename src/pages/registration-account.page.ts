@@ -10,7 +10,9 @@ export type RegistrationAccountData = {
   postalCitySuggestion: RegExp;
 };
 export class RegistrationAccountPage {
+  // Initializes this object with required page/context dependencies.
   constructor(private readonly page: Page) {}
+  // Performs fill account details as part of the workflow.
   async fillAccountDetails(data: RegistrationAccountData): Promise<void> {
     await this.page.getByRole('textbox', { name: /SIRET/i }).fill(data.siret);
     await this.page.getByRole('textbox', { name: /Num.*voie/i }).fill(data.streetNumber);
@@ -24,6 +26,7 @@ export class RegistrationAccountPage {
     await this.ensureCountry('FRANCE');
     await this.selectNomMagasin(data.city);
   }
+  // Performs select street type as part of the workflow.
   async selectStreetType(preferredOption?: string): Promise<string> {
     const streetTypeInput = this.page.getByRole('textbox', { name: /Type de voie/i });
     await streetTypeInput.click();
@@ -52,6 +55,7 @@ export class RegistrationAccountPage {
     await expect(streetTypeInput).toHaveValue(selectedOption);
     return selectedOption;
   }
+  // Performs select legal form as part of the workflow.
   async selectLegalForm(preferredOption?: string): Promise<string> {
     const legalForm = this.page.getByRole('combobox', { name: /Forme juridique/i });
     await legalForm.click();
@@ -87,11 +91,13 @@ export class RegistrationAccountPage {
     await expect(legalForm).toContainText(selectedOption);
     return selectedOption;
   }
+  // Performs click next as part of the workflow.
   async clickNext(): Promise<void> {
     const nextButton = this.page.getByRole('button', { name: 'Suivant' });
     await expect(nextButton).toBeVisible();
     await nextButton.click();
   }
+  // Performs ensure country as part of the workflow.
   async ensureCountry(country: string): Promise<void> {
     const countryCombobox = this.page.getByRole('combobox', { name: /Pays/i });
     const countryError = this.page.getByText(/Veuillez modifier le pays/i).first();
@@ -121,6 +127,7 @@ export class RegistrationAccountPage {
 
     await expect(countryError).toBeHidden({ timeout: 10000 });
   }
+  // Performs select nom magasin as part of the workflow.
   async selectNomMagasin(expectedCity?: string): Promise<string> {
     const nomMagasin = this.page.getByRole('combobox', { name: /Nom Magasin/i });
     await nomMagasin.click();
@@ -144,12 +151,14 @@ export class RegistrationAccountPage {
     await expect(nomMagasin).not.toContainText(/Nom Magasin/i);
     return selected;
   }
+  // Retrieves read list values from the current context.
   private async readListValues(listbox: Locator): Promise<string[]> {
     const optionTexts = await listbox.getByRole('option').allInnerTexts();
     const listItemTexts = await listbox.locator('[role="listitem"]').allInnerTexts();
     const raw = [...optionTexts, ...listItemTexts];
     return Array.from(new Set(raw.map((item) => item.trim()).filter(Boolean)));
   }
+  // Performs open country list and read options as part of the workflow.
   private async openCountryListAndReadOptions(): Promise<string[]> {
     const countryCombobox = this.page.getByRole('combobox', { name: /Pays/i });
     await countryCombobox.click();
@@ -158,6 +167,7 @@ export class RegistrationAccountPage {
     await expect(listbox).toBeVisible({ timeout: 10000 });
     return this.readListValues(listbox);
   }
+  // Performs select country from visible list as part of the workflow.
   private async selectCountryFromVisibleList(country: string): Promise<void> {
     const listbox = this.page.locator('[role="listbox"]:visible').last();
     await expect(listbox).toBeVisible({ timeout: 10000 });

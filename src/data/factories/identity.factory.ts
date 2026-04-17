@@ -1,3 +1,4 @@
+// Builds or transforms data for generate valid siret.
 export function generateValidSiret(): string {
   let digits = '';
   for (let i = 0; i < 13; i++) {
@@ -7,6 +8,7 @@ export function generateValidSiret(): string {
   const checkDigit = calculateLuhnCheckDigit(digits);
   return digits + checkDigit;
 }
+// Handles calculate luhn check digit for the current workflow.
 function calculateLuhnCheckDigit(number: string): number {
   let sum = 0;
   let shouldDouble = true;

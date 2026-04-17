@@ -2,6 +2,7 @@ export type FrenchCompanyProfile = {
   denominationCommerciale: string;
   enseigneCommerciale: string;
 };
+// Builds or transforms data for generate french company profile.
 export function generateFrenchCompanyProfile(): FrenchCompanyProfile {
   const nameParts = [
     'Nova',

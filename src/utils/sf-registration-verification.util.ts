@@ -8,6 +8,8 @@ export type VerificationRow = {
   observed: string;
   status: 'MATCH' | 'MISMATCH';
 };
+
+// Ensures the page is authenticated in Salesforce and optionally persists storage state for reuse.
 export async function ensureAuthenticated(
   page: Page,
   homeUrl: string,
@@ -43,6 +45,8 @@ export async function ensureAuthenticated(
     await page.context().storageState({ path: persistAuthPath });
   }
 }
+
+// Navigates with bounded retries to tolerate transient ERR_ABORTED/interrupted navigation races in Lightning.
 export async function gotoWithAbortRecovery(page: Page, url: string): Promise<void> {
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
@@ -66,6 +70,8 @@ export async function gotoWithAbortRecovery(page: Page, url: string): Promise<vo
 
   throw new Error(`Navigation did not stabilize after retries for URL: ${url}`);
 }
+
+// Closes the app launcher dialog when it blocks interactions, using button-first then Escape fallback.
 export async function closeAppLauncherIfOpen(page: Page): Promise<void> {
   const appLauncherDialog = page.getByRole('dialog', { name: /app launcher/i });
   if (!(await appLauncherDialog.isVisible().catch(() => false))) return;
@@ -78,6 +84,8 @@ export async function closeAppLauncherIfOpen(page: Page): Promise<void> {
 
   await page.keyboard.press('Escape');
 }
+
+// Repeatedly searches by SIRET and opens the account once Salesforce indexing catches up.
 export async function searchAndOpenAccount(page: Page, accountName: string, siret: string): Promise<void> {
   const siretSearch = siret?.trim();
   if (!siretSearch) {
@@ -107,6 +115,8 @@ export async function searchAndOpenAccount(page: Page, accountName: string, sire
     `Account "${accountName}" (SIRET: ${siret}) was not found via SIRET global search after waiting ${Math.round(maxWaitMs / 1000)}s.`
   );
 }
+
+// Verifies core account fields on the record page and records match/mismatch rows for reporting.
 export async function assertAccountDetails(
   page: Page,
   companyName: string,
@@ -118,6 +128,7 @@ export async function assertAccountDetails(
 
   const accountHeading = page.getByRole('heading', { name: new RegExp(escapeRegex(companyName), 'i') }).first();
   const hasCompanyHeading = await verifyVisible(accountHeading, 30000);
+  // Handles push verification row for the current workflow.
   pushVerificationRow(rows, 'Account Name', companyName, hasCompanyHeading, hasCompanyHeading ? companyName : 'Not visible');
   if (!hasCompanyHeading) {
     throw new Error(`Account heading "${companyName}" is not visible on the record page.`);
@@ -136,6 +147,7 @@ export async function assertAccountDetails(
       hasSiret = await verifyVisible(siretInDetails, 15000);
     }
 
+    // Handles push verification row for the current workflow.
     pushVerificationRow(rows, 'SIRET', siret, hasSiret, hasSiret ? siret : 'Not visible');
     if (!hasSiret) {
       throw new Error(`SIRET "${siret}" is not visible on the account record.`);
@@ -145,18 +157,22 @@ export async function assertAccountDetails(
   if (city?.trim()) {
     const cityExactLink = page.getByRole('link', { name: new RegExp(`^${escapeRegex(city)}$`, 'i') }).first();
     if (await verifyVisible(cityExactLink, 5000)) {
+      // Handles push verification row for the current workflow.
       pushVerificationRow(rows, 'City', city, true, city);
       return;
     }
 
     const cityText = page.getByText(new RegExp(`\\b${escapeRegex(city)}\\b`, 'i')).first();
     const hasCity = await verifyVisible(cityText, 30000);
+    // Handles push verification row for the current workflow.
     pushVerificationRow(rows, 'City', city, hasCity, hasCity ? city : 'Not visible');
     if (!hasCity) {
       throw new Error(`City "${city}" is not visible on the account record.`);
     }
   }
 }
+
+// Verifies associated contact email/account link either from card view or related list fallback path.
 export async function assertAssociatedContactDetails(
   page: Page,
   contactEmail: string,
@@ -174,6 +190,7 @@ export async function assertAssociatedContactDetails(
   if (await contactCardByEmail.isVisible().catch(() => false)) {
     const emailLocator = contactCardByEmail.locator(`a[href^="mailto:${contactEmail}"]`);
     const hasEmail = await verifyVisible(emailLocator, 30000);
+    // Handles push verification row for the current workflow.
     pushVerificationRow(rows, 'Contact Email', contactEmail, hasEmail, hasEmail ? contactEmail : 'Not visible');
     if (!hasEmail) {
       throw new Error(`Contact email "${contactEmail}" is not visible in associated contact card.`);
@@ -181,6 +198,7 @@ export async function assertAssociatedContactDetails(
 
     const accountLink = contactCardByEmail.getByRole('link', { name: new RegExp(escapeRegex(companyName), 'i') });
     const hasAccountLink = await verifyVisible(accountLink, 30000);
+    // Handles push verification row for the current workflow.
     pushVerificationRow(
       rows,
       'Contact -> Account Link',
@@ -206,6 +224,7 @@ export async function assertAssociatedContactDetails(
 
   const emailInRelated = page.locator(`a[href^="mailto:${contactEmail}"], text=${contactEmail}`).first();
   const hasEmailInRelated = await verifyVisible(emailInRelated, 30000);
+  // Handles push verification row for the current workflow.
   pushVerificationRow(
     rows,
     'Contact Email',
@@ -219,6 +238,7 @@ export async function assertAssociatedContactDetails(
 
   const accountNameInRelated = page.getByText(new RegExp(escapeRegex(companyName), 'i')).first();
   const hasAccountNameInRelated = await verifyVisible(accountNameInRelated, 30000);
+  // Handles push verification row for the current workflow.
   pushVerificationRow(
     rows,
     'Contact -> Account Link',
@@ -230,6 +250,8 @@ export async function assertAssociatedContactDetails(
     throw new Error(`Account name "${companyName}" is not visible in related contacts.`);
   }
 }
+
+// Verifies additional non-restrictive account requirements including status, customer number, and billing contact.
 export async function assertNonRestrictiveAccountDetails(
   page: Page,
   rows: VerificationRow[],
@@ -241,6 +263,7 @@ export async function assertNonRestrictiveAccountDetails(
   await waitForRecordToSettle(page);
 
   const hasProspectStatus = await verifyFieldHasValue(page, /statut|status/i, /(^|\W)prospect(\W|$)/i);
+  // Handles push verification row for the current workflow.
   pushVerificationRow(rows, 'Account Status', 'Prospect', hasProspectStatus, hasProspectStatus ? 'Prospect' : 'Not visible');
   if (!hasProspectStatus) {
     throw new Error('Account status "Prospect" is not visible on the account record.');
@@ -250,6 +273,7 @@ export async function assertNonRestrictiveAccountDetails(
   const customerNumberPattern = new RegExp(`\\b\\d{${customerNumberDigits}}\\b`);
   const customerNumber = await findValueNearLabel(page, customerLabelPattern, customerNumberPattern);
   const hasValidCustomerNumber = !!customerNumber && customerNumberPattern.test(customerNumber);
+  // Handles push verification row for the current workflow.
   pushVerificationRow(
     rows,
     'Numero Client',
@@ -264,6 +288,7 @@ export async function assertNonRestrictiveAccountDetails(
   const associatedSection = page.getByRole('article', { name: /contacts associ(?:\u00e9|e)s/i }).first();
 
   const hasAssociatedSection = await verifyVisible(associatedSection, 30000);
+  // Handles push verification row for the current workflow.
   pushVerificationRow(
     rows,
     'Contacts associes section',
@@ -279,6 +304,7 @@ export async function assertNonRestrictiveAccountDetails(
 
   const associatedCount = await associatedContactLinks.count();
   const hasSingleAssociatedContact = associatedCount === 1;
+  // Handles push verification row for the current workflow.
   pushVerificationRow(rows, 'Contacts associes count', '1', hasSingleAssociatedContact, String(associatedCount));
   if (!hasSingleAssociatedContact) {
     throw new Error(`Expected exactly 1 associated contact in "Contacts associes", but found ${associatedCount}.`);
@@ -301,6 +327,7 @@ export async function assertNonRestrictiveAccountDetails(
     'i'
   );
   const isExpectedAssociatedContact = expectedContactNamePattern.test(associatedContactName);
+  // Handles push verification row for the current workflow.
   pushVerificationRow(
     rows,
     'Associated Contact Name',
@@ -331,6 +358,7 @@ export async function assertNonRestrictiveAccountDetails(
   await expect(billingContactLink).toBeVisible({ timeout: 15000 });
   const billingContactValue = normalizeInline((await billingContactLink.innerText()).trim()) || null;
   const hasBillingContact = !!billingContactValue;
+  // Handles push verification row for the current workflow.
   pushVerificationRow(
     rows,
     'Contact de facturation',
@@ -343,6 +371,7 @@ export async function assertNonRestrictiveAccountDetails(
   }
 
   const isBillingSameAsAssociated = normalizeInline(billingContactValue ?? '') === associatedContactName;
+  // Handles push verification row for the current workflow.
   pushVerificationRow(
     rows,
     'Billing vs Associated Contact',
@@ -356,6 +385,8 @@ export async function assertNonRestrictiveAccountDetails(
     );
   }
 }
+
+// Builds a markdown table summary of verification rows for artifact attachment and failure diagnostics.
 export function buildVerificationSummary(rows: VerificationRow[]): string {
   const header = '| Field | Entered | Observed in Salesforce | Status |\n|---|---|---|---|';
   const lines = rows.map((row) => {
@@ -363,11 +394,15 @@ export function buildVerificationSummary(rows: VerificationRow[]): string {
   });
   return ['## Entered vs Verified', header, ...lines].join('\n');
 }
+
+// Detects Salesforce login page state from URL or username field visibility.
 async function isOnLogin(page: Page): Promise<boolean> {
   const url = page.url();
   if (/my\.salesforce\.com\/\?ec=|login/i.test(url)) return true;
   return page.getByRole('textbox', { name: /username/i }).isVisible().catch(() => false);
 }
+
+// Attempts to fill a candidate search input and submit; returns false instead of throwing on unusable candidates.
 async function tryFillAndEnter(locator: Locator, value: string): Promise<boolean> {
   try {
     if (!(await locator.isVisible({ timeout: 3000 }).catch(() => false))) return false;
@@ -379,6 +414,8 @@ async function tryFillAndEnter(locator: Locator, value: string): Promise<boolean
     return false;
   }
 }
+
+// Opens global search and submits the provided value using whichever supported search control is currently rendered.
 async function searchFromGlobalSearch(page: Page, value: string): Promise<void> {
   await closeAppLauncherIfOpen(page);
 
@@ -407,6 +444,8 @@ async function searchFromGlobalSearch(page: Page, value: string): Promise<void> 
 
   throw new Error('Unable to locate a usable Salesforce global search input.');
 }
+
+// Opens an account from search results by name, with optional fallback to any account link when names vary.
 async function openAccountFromResults(page: Page, accountName: string, allowAnyAccountLink = false): Promise<boolean> {
   const looseNamePattern = new RegExp(
     accountName
@@ -434,6 +473,8 @@ async function openAccountFromResults(page: Page, accountName: string, allowAnyA
 
   return false;
 }
+
+// Polls search results for a bounded window and opens the account as soon as it becomes visible.
 async function waitAndOpenAccountIfPresent(
   page: Page,
   accountName: string,
@@ -448,6 +489,8 @@ async function waitAndOpenAccountIfPresent(
 
   return false;
 }
+
+// Waits for common record-level loading indicators to disappear before field assertions start.
 async function waitForRecordToSettle(page: Page): Promise<void> {
   const loadingIndicators = [
     page.getByText(/^Loading$/i).first(),
@@ -457,6 +500,8 @@ async function waitForRecordToSettle(page: Page): Promise<void> {
     await indicator.waitFor({ state: 'hidden', timeout: 15000 }).catch(() => {});
   }
 }
+
+// Converts visibility assertions into boolean checks so callers can decide whether to throw or keep probing.
 async function verifyVisible(locator: Locator, timeout: number): Promise<boolean> {
   try {
     await expect(locator).toBeVisible({ timeout });
@@ -465,6 +510,8 @@ async function verifyVisible(locator: Locator, timeout: number): Promise<boolean
     return false;
   }
 }
+
+// Appends a normalized verification row used by markdown summary and mismatch assertions.
 function pushVerificationRow(
   rows: VerificationRow[],
   field: string,
@@ -479,6 +526,8 @@ function pushVerificationRow(
     status: matched ? 'MATCH' : 'MISMATCH',
   });
 }
+
+// Checks whether any container that includes the target label also contains a value matching the pattern.
 async function verifyFieldHasValue(page: Page, labelPattern: RegExp, valuePattern: RegExp): Promise<boolean> {
   const scoped = page.locator('div, li, article, section').filter({ has: page.getByText(labelPattern) });
   const count = await scoped.count().catch(() => 0);
@@ -491,6 +540,8 @@ async function verifyFieldHasValue(page: Page, labelPattern: RegExp, valuePatter
 
   return false;
 }
+
+// Finds a nearby value for a given label by probing links, text chunks, and optional regex extraction.
 async function findValueNearLabel(page: Page, labelPattern: RegExp, valuePattern?: RegExp): Promise<string | null> {
   const scoped = page.locator('div, li, article, section').filter({ has: page.getByText(labelPattern) });
   const count = await scoped.count().catch(() => 0);
@@ -518,12 +569,18 @@ async function findValueNearLabel(page: Page, labelPattern: RegExp, valuePattern
 
   return null;
 }
+
+// Normalizes inline text by collapsing whitespace for robust cross-layout comparisons.
 function normalizeInline(value: string): string {
   return value.replace(/\s+/g, ' ').trim();
 }
+
+// Escapes markdown cell delimiters/newlines to keep summary table rendering valid.
 function escapeMd(value: string): string {
   return (value ?? '').replaceAll('|', '\\|').replaceAll('\n', ' ');
 }
+
+// Reads a positive integer env var safely and falls back when undefined/invalid.
 function readPositiveIntEnv(key: string, fallback: number): number {
   const raw = process.env[key];
   if (!raw) return fallback;
@@ -531,6 +588,8 @@ function readPositiveIntEnv(key: string, fallback: number): number {
   if (!Number.isFinite(parsed) || parsed <= 0) return fallback;
   return Math.floor(parsed);
 }
+
+// Computes backoff delay between account-search retries to balance SF indexing lag and test runtime.
 function searchRetryDelayMs(attempt: number): number {
   if (attempt <= 2) return 3000;
   if (attempt <= 6) return 7000;

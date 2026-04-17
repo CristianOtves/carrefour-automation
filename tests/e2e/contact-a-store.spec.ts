@@ -118,6 +118,7 @@ test.describe('Contact A Store To Salesforce Verification', () => {
     });
 
     const mismatches = rows.filter((row) => row.status === 'MISMATCH');
+    // Handles expect for the current workflow.
     expect(
       mismatches,
       `Found ${mismatches.length} mismatch(es) between entered and verified values.\n${summary}`

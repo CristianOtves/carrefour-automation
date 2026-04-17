@@ -10,7 +10,9 @@ export type RegistrationCompanyData = {
   expectedFileName: string;
 };
 export class RegistrationCompanyPage {
+  // Initializes this object with required page/context dependencies.
   constructor(private readonly page: Page) {}
+  // Performs fill commercial identity as part of the workflow.
   async fillCommercialIdentity(company: FrenchCompanyProfile): Promise<void> {
     await this.page
       .getByRole('textbox', { name: /D.*nomination commerciale/i })
@@ -19,11 +21,13 @@ export class RegistrationCompanyPage {
       .getByRole('textbox', { name: /Enseigne commerciale/i })
       .fill(company.enseigneCommerciale);
   }
+  // Performs fill activity start date as part of the workflow.
   async fillActivityStartDate(activityStartDate: string): Promise<void> {
     await this.page
       .getByRole('textbox', { name: /Date de d.*but d'activit.*/i })
       .fill(activityStartDate);
   }
+  // Performs select ape code as part of the workflow.
   async selectApeCode(apeCode?: string, apeOptionLabel?: string): Promise<string> {
     const apeInput = this.page.getByRole('textbox', { name: 'Code APE *' });
     await apeInput.click();
@@ -61,6 +65,7 @@ export class RegistrationCompanyPage {
     await expect(apeInput).toHaveValue(selectedLabel);
     return selectedLabel;
   }
+  // Handles upload required documents for the current workflow.
   async uploadRequiredDocuments(filePath: string, expectedFileName: string): Promise<void> {
     const fileInputs = this.page.locator('input[type="file"]');
     await expect(fileInputs).toHaveCount(3);
@@ -70,12 +75,14 @@ export class RegistrationCompanyPage {
       await expect(this.page.getByText(expectedFileName).nth(index)).toBeVisible();
     }
   }
+  // Handles complete company step for the current workflow.
   async completeCompanyStep(data: RegistrationCompanyData): Promise<void> {
     await this.fillCommercialIdentity(data.company);
     await this.fillActivityStartDate(data.activityStartDate);
     await this.selectApeCode(data.apeCode, data.apeOptionLabel);
     await this.uploadRequiredDocuments(data.filePath, data.expectedFileName);
   }
+  // Performs click next as part of the workflow.
   async clickNext(): Promise<void> {
     const nextButton = this.page.getByRole('button', { name: 'Suivant' });
     const contactStepMarker = this.page.getByRole('combobox', { name: 'Salutation' });

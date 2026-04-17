@@ -2,13 +2,16 @@ import { expect, type Page } from '@playwright/test';
 import type { Locator } from '@playwright/test';
 
 export class RegistrationReviewPage {
+  // Initializes this object with required page/context dependencies.
   constructor(private readonly page: Page) {}
+  // Handles set no marketing consent for the current workflow.
   async setNoMarketingConsent(): Promise<void> {
     const marketingConsent = this.page.getByRole('checkbox', {
       name: /autorise pas Promocash/i,
     });
     await this.ensureChecked(marketingConsent, /Je n'autorise pas Promocash/i);
   }
+  // Handles accept terms and submit for the current workflow.
   async acceptTermsAndSubmit(): Promise<void> {
     // Move focus away from email to avoid tooltip/overlay interference.
     await this.page.keyboard.press('Tab');
@@ -31,6 +34,7 @@ export class RegistrationReviewPage {
       })
       .toBe(false);
   }
+  // Handles expect submit blocked when terms unchecked for the current workflow.
   async expectSubmitBlockedWhenTermsUnchecked(): Promise<void> {
     const terms = this.page.getByRole('checkbox', {
       name: /accepte les conditions g.*n.*rales de vente/i,
@@ -49,6 +53,7 @@ export class RegistrationReviewPage {
 
     await expect(this.page.getByRole('button', { name: 'Accueil' })).toHaveCount(0);
   }
+  // Performs verify success and return home as part of the workflow.
   async verifySuccessAndReturnHome(): Promise<void> {
     const successMessage = this.page.getByText(
       /Votre compte a bien|Votre demande de cr(?:\u00E9|e)ation de compte a (?:\u00E9|e)t(?:\u00E9|e) transf(?:\u00E9|e)r(?:\u00E9|e)e/i
@@ -80,6 +85,7 @@ export class RegistrationReviewPage {
     await expect(homeButton).toBeVisible({ timeout: 30000 });
     await homeButton.click();
   }
+  // Performs ensure checked as part of the workflow.
   private async ensureChecked(checkbox: Locator, labelText: RegExp): Promise<void> {
     if (await checkbox.isChecked().catch(() => false)) return;
 

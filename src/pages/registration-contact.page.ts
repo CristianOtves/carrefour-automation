@@ -10,13 +10,16 @@ export type RegistrationContactData = {
   email: string;
 };
 export class RegistrationContactPage {
+  // Initializes this object with required page/context dependencies.
   constructor(private readonly page: Page) {}
+  // Performs select salutation as part of the workflow.
   async selectSalutation(salutation: 'M' | 'MME'): Promise<void> {
     const salutationInput = this.page.getByRole('combobox', { name: 'Salutation' });
     await salutationInput.click();
     await this.page.getByRole('option', { name: salutation, exact: true }).click();
     await expect(salutationInput).toHaveText(salutation);
   }
+  // Performs fill name as part of the workflow.
   async fillName(firstName: string, lastName: string): Promise<void> {
     const firstNameInput = this.page.getByRole('textbox', { name: /^Pr.*nom$/ });
     await firstNameInput.fill(firstName);
@@ -24,6 +27,7 @@ export class RegistrationContactPage {
     const lastNameInput = this.page.getByRole('textbox', { name: /^Nom$/ });
     await lastNameInput.fill(lastName);
   }
+  // Performs fill phones as part of the workflow.
   async fillPhones(landline: string, mobile: string): Promise<void> {
     await this.page.getByRole('textbox', { name: /T.*l.*phone fixe/i }).fill(landline);
 
@@ -31,6 +35,7 @@ export class RegistrationContactPage {
     await mobileInput.fill(mobile);
     await expect(mobileInput).toHaveValue(mobile);
   }
+  // Performs select role as part of the workflow.
   async selectRole(role?: string): Promise<string> {
     const roleSection = this.page.getByRole('group', { name: /obligatoire.*le/i });
     await expect(roleSection).toBeVisible();
@@ -67,9 +72,11 @@ export class RegistrationContactPage {
     await expect(selected.getByRole('option', { name: chosenRole, exact: true })).toBeVisible();
     return chosenRole;
   }
+  // Performs fill email as part of the workflow.
   async fillEmail(email: string): Promise<void> {
     await this.page.getByRole('textbox', { name: /Email de connexion/i }).fill(email);
   }
+  // Handles complete contact step for the current workflow.
   async completeContactStep(data: RegistrationContactData): Promise<void> {
     await this.selectSalutation(data.salutation);
     await this.fillName(data.firstName, data.lastName);

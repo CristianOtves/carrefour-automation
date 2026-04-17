@@ -40,6 +40,7 @@ test('authenticate Salesforce user and save storage state', async ({ page }, tes
     }
   );
 });
+// Returns whether is on login conditions are satisfied.
 async function isOnLogin(page: Page): Promise<boolean> {
   const url = page.url();
   if (/my\.salesforce\.com\/\?ec=|login/i.test(url)) return true;

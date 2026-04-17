@@ -2,6 +2,7 @@ import { expect, type BrowserContext, type Page } from '@playwright/test';
 import { type VerificationRow } from './sf-registration-verification.util';
 import { escapeRegex } from './random.util';
 import { pollAnyVisible, waitUntilHidden } from './wait.util';
+// Performs resolve active salesforce page as part of the workflow.
 export async function resolveActiveSalesforcePage(context: BrowserContext, sfHomeUrl: string): Promise<Page> {
   const targetHost = new URL(sfHomeUrl).host;
   const pages = context.pages().filter((p) => !p.isClosed());
@@ -17,12 +18,14 @@ export async function resolveActiveSalesforcePage(context: BrowserContext, sfHom
 
   return pages[pages.length - 1] ?? (await context.newPage());
 }
+// Performs open magasins tab as part of the workflow.
 export async function openMagasinsTab(page: Page): Promise<void> {
   const magasinsTab = page.locator('nav[aria-label="Global"] a[href*="/lightning/o/Magasin__c/home"]').first();
   await expect(magasinsTab).toBeVisible({ timeout: 30000 });
   await magasinsTab.click();
   await waitForMagasinsLanding(page);
 }
+// Performs switch to all list view as part of the workflow.
 export async function switchToAllListView(page: Page): Promise<void> {
   const listViewSelector = page.getByRole('button', { name: 'Select a List View: Magasins' }).first();
   await expect(listViewSelector).toBeVisible({ timeout: 20000 });
@@ -31,6 +34,7 @@ export async function switchToAllListView(page: Page): Promise<void> {
 
   await waitForListReady(page);
 }
+// Performs open store responsible user as part of the workflow.
 export async function openStoreResponsibleUser(page: Page, storeName: string): Promise<string> {
   const listSearch = page.getByRole('searchbox', { name: 'Search this list...' }).first();
   await expect(listSearch).toBeVisible({ timeout: 20000 });
@@ -43,6 +47,7 @@ export async function openStoreResponsibleUser(page: Page, storeName: string): P
   await page.waitForURL(/\/lightning\/r\/User\//i, { timeout: 30000 }).catch(() => {});
   return responsibleName;
 }
+// Waits for wait for lightning shell ready to reach a stable state.
 export async function waitForLightningShellReady(page: Page): Promise<void> {
   const globalHeader = page.getByRole('navigation', { name: /En-t.te global|Global Header/i }).first();
   const searchButton = page.getByRole('button', { name: /Rechercher|Search/i }).first();
@@ -50,6 +55,7 @@ export async function waitForLightningShellReady(page: Page): Promise<void> {
   await expect(searchButton).toBeVisible({ timeout: 30000 });
   await waitForListReady(page);
 }
+// Performs open contact request from notifications as part of the workflow.
 export async function openContactRequestFromNotifications(page: Page, expectedTextPattern: RegExp): Promise<void> {
   await waitForLightningShellReady(page);
   const notificationsButton = page.getByRole('button', { name: 'Notifications' }).first();
@@ -77,9 +83,11 @@ export async function openContactRequestFromNotifications(page: Page, expectedTe
   await expect(firstContactEntry).toBeVisible({ timeout: 30000 });
   await firstContactEntry.click();
 }
+// Performs verify field value as part of the workflow.
 export async function verifyFieldValue(page: Page, label: string, expectedValue: string, rows: VerificationRow[]): Promise<void> {
   const labelPattern = new RegExp(escapeRegex(label), 'i');
   const expectedPattern = new RegExp(
+    // Builds or transforms data for normalize inline.
     normalizeInline(expectedValue)
       .split(/\s+/)
       .map((token) => escapeRegex(token))
@@ -113,8 +121,10 @@ export async function verifyFieldValue(page: Page, label: string, expectedValue:
     });
   }
 
+  // Handles push verification row for the current workflow.
   pushVerificationRow(rows, label, expectedValue, matched, matched ? expectedValue : 'Not visible');
 }
+// Waits for wait for message client header ready to reach a stable state.
 export async function waitForMessageClientHeaderReady(page: Page): Promise<void> {
   await expect(page.getByText(/^Enseigne$/i).first()).toBeVisible({ timeout: 30000 });
   await expect(page.getByText(/^Pr(?:\u00E9|e)nom$/i).first()).toBeVisible({ timeout: 30000 });
@@ -122,6 +132,7 @@ export async function waitForMessageClientHeaderReady(page: Page): Promise<void>
   await expect(page.getByText(/^Adresse Mail$/i).first()).toBeVisible({ timeout: 30000 });
   await expect(page.getByText(/^T(?:\u00E9|e)l(?:\u00E9|e)phone$/i).first()).toBeVisible({ timeout: 30000 });
 }
+// Waits for wait for contact request details ready to reach a stable state.
 export async function waitForContactRequestDetailsReady(page: Page): Promise<void> {
   const detailsGroup = page.getByRole('group', { name: /Contact Request Detail/i }).first();
   await expect(detailsGroup).toBeVisible({ timeout: 30000 });
@@ -140,6 +151,7 @@ export async function clickAndMaybeCapturePopup(page: Page, clickAction: () => P
   await popup.waitForLoadState('domcontentloaded').catch(() => {});
   return popup;
 }
+// Waits for wait for magasins landing to reach a stable state.
 async function waitForMagasinsLanding(page: Page): Promise<void> {
   const heading = page.getByRole('heading', { name: /^Magasins$/i }).first();
   const listSearch = page
@@ -156,6 +168,7 @@ async function waitForMagasinsLanding(page: Page): Promise<void> {
     )
     .toBeTruthy();
 }
+// Performs click responsible user in store row as part of the workflow.
 async function clickResponsibleUserInStoreRow(page: Page, storeName: string): Promise<string> {
   const responsableColumnIndex = await getColumnIndexByHeader(page, /Responsable/i).catch(() => -1);
   const storeLinkInRow = page.getByRole('link', { name: new RegExp(`^${escapeRegex(storeName)}$`, 'i') }).first();
@@ -187,6 +200,7 @@ async function clickResponsibleUserInStoreRow(page: Page, storeName: string): Pr
   const rowText = normalizeInline((await storeRow.innerText().catch(() => '')).slice(0, 300));
   throw new Error(`Unable to locate Responsable user link for store "${storeName}". Row snippet: ${rowText}`);
 }
+// Retrieves get column index by header from the current context.
 async function getColumnIndexByHeader(page: Page, headerPattern: RegExp): Promise<number> {
   const headers = page.locator('[role="columnheader"], th');
   const count = await headers.count().catch(() => 0);
@@ -198,6 +212,7 @@ async function getColumnIndexByHeader(page: Page, headerPattern: RegExp): Promis
 
   throw new Error(`Unable to locate column header matching ${headerPattern}.`);
 }
+// Waits for wait for list ready to reach a stable state.
 async function waitForListReady(page: Page): Promise<void> {
   const spinner = page.locator('.slds-spinner, [role="status"] .slds-spinner').first();
   await waitUntilHidden(spinner, {
@@ -206,6 +221,7 @@ async function waitForListReady(page: Page): Promise<void> {
     message: 'Waiting for Salesforce list spinner to disappear.',
   });
 }
+// Handles push verification row for the current workflow.
 function pushVerificationRow(
   rows: VerificationRow[],
   field: string,
@@ -220,6 +236,7 @@ function pushVerificationRow(
     status: matched ? 'MATCH' : 'MISMATCH',
   });
 }
+// Builds or transforms data for normalize inline.
 function normalizeInline(value: string): string {
   return value.replace(/\s+/g, ' ').trim();
 }
