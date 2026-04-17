@@ -13,8 +13,6 @@ export const REGISTRATION_OUTPUT_PATH = path.resolve(
   __dirname,
   '../../artifacts/registration-output/latest-registration.json'
 );
-
-// Runs the 'writeRegistrationOutput' workflow.
 export function writeRegistrationOutput(data: RegistrationOutput): void {
   const dir = path.dirname(REGISTRATION_OUTPUT_PATH);
   if (!fs.existsSync(dir)) {
@@ -23,8 +21,6 @@ export function writeRegistrationOutput(data: RegistrationOutput): void {
 
   fs.writeFileSync(REGISTRATION_OUTPUT_PATH, JSON.stringify(data, null, 2), 'utf-8');
 }
-
-// Returns the result of 'readRegistrationOutput'.
 export function readRegistrationOutput(): RegistrationOutput {
   if (!fs.existsSync(REGISTRATION_OUTPUT_PATH)) {
     throw new Error(
@@ -35,3 +31,4 @@ export function readRegistrationOutput(): RegistrationOutput {
   const raw = fs.readFileSync(REGISTRATION_OUTPUT_PATH, 'utf-8');
   return JSON.parse(raw) as RegistrationOutput;
 }
+

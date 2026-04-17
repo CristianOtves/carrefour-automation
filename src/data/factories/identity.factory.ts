@@ -1,4 +1,3 @@
-// Returns the result of 'generateValidSiret'.
 export function generateValidSiret(): string {
   let digits = '';
   for (let i = 0; i < 13; i++) {
@@ -8,8 +7,6 @@ export function generateValidSiret(): string {
   const checkDigit = calculateLuhnCheckDigit(digits);
   return digits + checkDigit;
 }
-
-// Returns the result of 'calculateLuhnCheckDigit'.
 function calculateLuhnCheckDigit(number: string): number {
   let sum = 0;
   let shouldDouble = true;
@@ -28,3 +25,4 @@ function calculateLuhnCheckDigit(number: string): number {
 
   return (10 - (sum % 10)) % 10;
 }
+

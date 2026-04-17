@@ -12,8 +12,6 @@ type SoapEnv = {
   passwordWithToken: string;
   apiVersion: string;
 };
-
-// Returns the result of 'createSoapFrontdoorUrlFromEnv'.
 export async function createSoapFrontdoorUrlFromEnv(): Promise<string> {
   const env = readSoapEnv();
   const { sessionId, serverUrl } = await soapLogin({
@@ -29,8 +27,6 @@ export async function createSoapFrontdoorUrlFromEnv(): Promise<string> {
     homeUrl: env.homeUrl,
   });
 }
-
-// Runs the 'loginToSalesforceViaSoapFrontdoor' workflow.
 export async function loginToSalesforceViaSoapFrontdoor(page: Page): Promise<void> {
   const frontdoorUrl = await createSoapFrontdoorUrlFromEnv();
   await page.goto(frontdoorUrl, { waitUntil: 'domcontentloaded' });
@@ -43,8 +39,6 @@ export async function loginToSalesforceViaSoapFrontdoor(page: Page): Promise<voi
     })
     .toBeTruthy();
 }
-
-// Returns the result of 'readSoapEnv'.
 function readSoapEnv(): SoapEnv {
   const soapLoginBaseUrl = firstDefined(process.env.SF_SOAP_LOGIN_URL, process.env.SF_LOGIN_URL);
   const homeUrl = normalizeEnvValue(process.env.SF_HOME_URL);
@@ -70,8 +64,6 @@ function readSoapEnv(): SoapEnv {
     apiVersion,
   };
 }
-
-// Runs the 'soapLogin' workflow.
 async function soapLogin(params: {
   soapLoginBaseUrl: string;
   username: string;
@@ -113,42 +105,30 @@ async function soapLogin(params: {
 
   return { sessionId, serverUrl };
 }
-
-// Returns the result of 'buildFrontdoorUrl'.
 function buildFrontdoorUrl(params: { sessionId: string; serverUrl: string; homeUrl: string }): string {
   const instanceOrigin = new URL(params.serverUrl).origin;
   const homePath = getPathAndSearch(params.homeUrl);
   return `${instanceOrigin}/secur/frontdoor.jsp?sid=${encodeURIComponent(params.sessionId)}&retURL=${encodeURIComponent(homePath)}`;
 }
-
-// Returns the result of 'getPathAndSearch'.
 function getPathAndSearch(url: string): string {
   const parsed = new URL(url);
   const path = parsed.pathname || '/lightning/page/home';
   const search = parsed.search || '';
   return `${path}${search}`;
 }
-
-// Returns the result of 'extractXmlTag'.
 function extractXmlTag(xml: string, tagName: string): string | null {
   const pattern = new RegExp(`<(?:\\w+:)?${tagName}>([\\s\\S]*?)<\\/(?:\\w+:)?${tagName}>`, 'i');
   const match = xml.match(pattern);
   return match?.[1]?.trim() ?? null;
 }
-
-// Returns the result of 'extractFault'.
 function extractFault(xml: string): string {
   const faultString = extractXmlTag(xml, 'faultstring');
   if (faultString) return faultString;
   return xml.slice(0, 400);
 }
-
-// Runs the 'trimTrailingSlash' workflow.
 function trimTrailingSlash(value: string): string {
   return value.replace(/\/+$/, '');
 }
-
-// Returns the result of 'escapeXml'.
 function escapeXml(value: string): string {
   return value
     .replaceAll('&', '&amp;')
@@ -157,20 +137,14 @@ function escapeXml(value: string): string {
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&apos;');
 }
-
-// Runs the 'firstDefined' workflow.
 function firstDefined(...values: Array<string | undefined>): string | undefined {
   return values.map(normalizeEnvValue).find((value) => Boolean(value));
 }
-
-// Returns the result of 'normalizeEnvValue'.
 function normalizeEnvValue(value: string | undefined): string | undefined {
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : undefined;
 }
-
-// Returns the result of 'buildPasswordWithToken'.
 function buildPasswordWithToken(
   password: string | undefined,
   securityToken: string | undefined,
@@ -185,3 +159,4 @@ function buildPasswordWithToken(
 
   return `${password}${securityToken}`;
 }
+

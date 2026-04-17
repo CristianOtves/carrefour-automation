@@ -10,12 +10,7 @@ export type RegistrationCompanyData = {
   expectedFileName: string;
 };
 export class RegistrationCompanyPage {
-
-
-  // Initializes this class with the active Playwright page instance.
   constructor(private readonly page: Page) {}
-
-  // Runs the 'fillCommercialIdentity' workflow.
   async fillCommercialIdentity(company: FrenchCompanyProfile): Promise<void> {
     await this.page
       .getByRole('textbox', { name: /D.*nomination commerciale/i })
@@ -24,15 +19,11 @@ export class RegistrationCompanyPage {
       .getByRole('textbox', { name: /Enseigne commerciale/i })
       .fill(company.enseigneCommerciale);
   }
-
-  // Runs the 'fillActivityStartDate' workflow.
   async fillActivityStartDate(activityStartDate: string): Promise<void> {
     await this.page
       .getByRole('textbox', { name: /Date de d.*but d'activit.*/i })
       .fill(activityStartDate);
   }
-
-  // Runs the 'selectApeCode' workflow.
   async selectApeCode(apeCode?: string, apeOptionLabel?: string): Promise<string> {
     const apeInput = this.page.getByRole('textbox', { name: 'Code APE *' });
     await apeInput.click();
@@ -70,8 +61,6 @@ export class RegistrationCompanyPage {
     await expect(apeInput).toHaveValue(selectedLabel);
     return selectedLabel;
   }
-
-  // Runs the 'uploadRequiredDocuments' workflow.
   async uploadRequiredDocuments(filePath: string, expectedFileName: string): Promise<void> {
     const fileInputs = this.page.locator('input[type="file"]');
     await expect(fileInputs).toHaveCount(3);
@@ -81,16 +70,12 @@ export class RegistrationCompanyPage {
       await expect(this.page.getByText(expectedFileName).nth(index)).toBeVisible();
     }
   }
-
-  // Runs the 'completeCompanyStep' workflow.
   async completeCompanyStep(data: RegistrationCompanyData): Promise<void> {
     await this.fillCommercialIdentity(data.company);
     await this.fillActivityStartDate(data.activityStartDate);
     await this.selectApeCode(data.apeCode, data.apeOptionLabel);
     await this.uploadRequiredDocuments(data.filePath, data.expectedFileName);
   }
-
-  // Runs the 'clickNext' workflow.
   async clickNext(): Promise<void> {
     const nextButton = this.page.getByRole('button', { name: 'Suivant' });
     const contactStepMarker = this.page.getByRole('combobox', { name: 'Salutation' });
@@ -104,11 +89,18 @@ export class RegistrationCompanyPage {
       const movedToContactStep = await contactStepMarker.isVisible({ timeout: 8000 }).catch(() => false);
       if (movedToContactStep) return;
 
-      await this.page.keyboard.press('Tab').catch(() => {});
+      try {
+        await this.page.keyboard.press('Tab');
+      } catch (error) {
+        throw new Error(
+          `Unable to send keyboard Tab while retrying Company -> Contact transition (attempt ${attempt + 1}/3): ${String(error)}`
+        );
+      }
     }
 
     throw new Error('Unable to proceed from Company step after clicking "Suivant".');
   }
 }
+
 
 

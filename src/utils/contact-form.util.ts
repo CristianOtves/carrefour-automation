@@ -1,4 +1,6 @@
 import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { dismissCookies as dismissCookiesBanner } from './cookie-banner.util';
+import { escapeRegex } from './random.util';
 
 export type ContactRequestInput = {
   firstName: string;
@@ -10,7 +12,7 @@ export type ContactRequestInput = {
   message: string;
 };
 
-// Runs the 'fillContactSupportForm' workflow.
+export const CONTACT_STORE_POOL_DEFAULT = ['BOULOGNE', 'ROMANS', 'LORIENT', 'SENS'] as const;
 export async function fillContactSupportForm(page: Page, input: ContactRequestInput): Promise<void> {
   await page.getByRole('textbox', { name: /Nom/i }).first().fill(input.firstName);
   await page.getByRole('textbox', { name: /Pr.*nom/i }).first().fill(input.lastName);
@@ -20,8 +22,6 @@ export async function fillContactSupportForm(page: Page, input: ContactRequestIn
   await page.getByRole('textbox', { name: /Sujet/i }).first().fill(input.subject);
   await page.getByRole('textbox', { name: /Votre message/i }).first().fill(input.message);
 }
-
-// Runs the 'openSignInFromHome' workflow.
 export async function openSignInFromHome(page: Page): Promise<Page> {
   const signInCandidates = [
     page.getByRole('link', { name: /Se connecter/i }).first(),
@@ -41,63 +41,71 @@ export async function openSignInFromHome(page: Page): Promise<Page> {
 
   throw new Error('Unable to open login page from home via "Se connecter".');
 }
-
-// Runs the 'waitForPageByUrl' workflow.
 export async function waitForPageByUrl(context: BrowserContext, urlPattern: RegExp, timeoutMs: number): Promise<Page> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const match = context.pages().find((p) => !p.isClosed() && urlPattern.test(p.url()));
     if (match) {
-      await match.bringToFront().catch(() => {});
-      await match.waitForLoadState('domcontentloaded').catch(() => {});
+      try {
+        await match.bringToFront();
+      } catch (error) {
+        console.warn(`waitForPageByUrl: unable to bring page to front (${match.url()}): ${String(error)}`);
+      }
+      try {
+        await match.waitForLoadState('domcontentloaded');
+      } catch (error) {
+        console.warn(`waitForPageByUrl: load state wait failed (${match.url()}): ${String(error)}`);
+      }
       return match;
     }
-    await context.waitForEvent('page', { timeout: 1000 }).catch(() => null);
+    try {
+      await context.waitForEvent('page', { timeout: 1000 });
+    } catch (error) {
+      const message = String(error);
+      const isTimeout = /Timeout/i.test(message);
+      if (!isTimeout) {
+        console.warn(`waitForPageByUrl: page event wait failed before deadline: ${message}`);
+      }
+    }
   }
-  throw new Error(`No open page found for URL pattern: ${urlPattern}`);
+  const openUrls = context
+    .pages()
+    .filter((p) => !p.isClosed())
+    .map((p) => p.url())
+    .slice(0, 10);
+  throw new Error(
+    `No open page found for URL pattern: ${urlPattern} within ${timeoutMs}ms. Open pages at timeout: ${openUrls.join(' | ')}`
+  );
 }
-
-// Runs the 'dismissCookies' workflow.
 export async function dismissCookies(page: Page): Promise<void> {
-  const cookieButton = page.getByRole('button', { name: /Accepter les cookies/i }).first();
-  await cookieButton.waitFor({ state: 'visible', timeout: 6000 }).catch(() => {});
-  if (await cookieButton.isVisible().catch(() => false)) {
-    await cookieButton.click();
-    await cookieButton.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
-  }
+  await dismissCookiesBanner(page, 6000);
 }
-
-// Returns the result of 'buildContactRequestInput'.
-export function buildContactRequestInput(store: string): ContactRequestInput {
+export function buildContactRequestInput(store: string, seed?: string): ContactRequestInput {
   const firstNames = ['Shrirang', 'Julien', 'Thomas', 'Lucas', 'Pierre'];
   const lastNames = ['Patherwalkar', 'Dubois', 'Morel', 'Lambert', 'Roux'];
-  const pick = <T,>(items: T[]): T => items[Math.floor(Math.random() * items.length)];
+  const random = seed ? createSeededRandom(`contact-request:${seed}`) : Math.random;
+  const pick = <T,>(items: T[]): T => items[Math.floor(random() * items.length)];
   const firstName = pick(firstNames);
   const lastName = pick(lastNames);
-  const seed = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+  const runId = seed ? stableNumericToken(seed) : `${Date.now()}${Math.floor(random() * 1000)}`;
 
   return {
     firstName,
     lastName,
-    email: `shrirang.patherwalkar+contact-${seed}@osf.digital`,
-    phone: `9${String(Math.floor(Math.random() * 1_000_000_000)).padStart(9, '0')}`,
+    email: `shrirang.patherwalkar+contact-${runId}@osf.digital`,
+    phone: `9${String(Math.floor(random() * 1_000_000_000)).padStart(9, '0')}`,
     store,
-    subject: `TestSubject${seed.slice(-6)}`,
-    message: `Test message for store contact request ${seed}. Please ignore.`,
+    subject: `TestSubject${runId.slice(-6)}`,
+    message: `Test message for store contact request ${runId}. Please ignore.`,
   };
 }
-
-// Returns the result of 'pickRandomStore'.
-export function pickRandomStore(stores: string[]): string {
-  return stores[Math.floor(Math.random() * stores.length)];
+export function pickRandomStore(stores: string[], seed?: string): string {
+  if (stores.length === 0) {
+    throw new Error('At least one store is required to pick a random store.');
+  }
+  const random = seed ? createSeededRandom(`contact-store:${seed}`) : Math.random;
+  return stores[Math.floor(random() * stores.length)];
 }
-
-// Returns the result of 'escapeRegex'.
-export function escapeRegex(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-// Runs the 'selectStoreFromCombobox' workflow.
 async function selectStoreFromCombobox(page: Page, store: string): Promise<void> {
   const comboInput = page.getByRole('textbox', { name: /\*?\s*Magasin/i }).first();
   const subjectInput = page.getByRole('textbox', { name: /Sujet/i }).first();
@@ -127,8 +135,6 @@ async function selectStoreFromCombobox(page: Page, store: string): Promise<void>
   await expect(subjectInput).toBeFocused();
   await expect(validationError).toHaveCount(0);
 }
-
-// Runs the 'typeHumanLikeAndEnsureValue' workflow.
 async function typeHumanLikeAndEnsureValue(input: Locator, value: string): Promise<void> {
   for (let attempt = 0; attempt < 2; attempt++) {
     await input.fill('');
@@ -139,3 +145,25 @@ async function typeHumanLikeAndEnsureValue(input: Locator, value: string): Promi
 
   throw new Error(`Failed to type full store value. Expected "${value}".`);
 }
+function createSeededRandom(seed: string): () => number {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+
+  return () => {
+    h += 0x6d2b79f5;
+    let t = Math.imul(h ^ (h >>> 15), 1 | h);
+    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function stableNumericToken(seed: string): string {
+  let value = 0;
+  for (let i = 0; i < seed.length; i++) {
+    value = (value * 31 + seed.charCodeAt(i)) >>> 0;
+  }
+  return String(value).padStart(10, '0');
+}
+

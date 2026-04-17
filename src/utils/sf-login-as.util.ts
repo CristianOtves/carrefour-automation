@@ -1,6 +1,7 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test';
 
-// Runs the 'clickLoginAsCurrentUserRecord' workflow.
+// Starts login-as from a setup user page and returns the page that initiated the click.
+// If the session is already active or we are not on setup, this is a no-op.
 export async function clickLoginAsCurrentUserRecord(page: Page): Promise<Page> {
   if (await isLoginAsSessionVisible(page)) {
     return page;
@@ -22,28 +23,41 @@ export async function clickLoginAsCurrentUserRecord(page: Page): Promise<Page> {
   }
 
   if (!page.isClosed()) {
-    await page.waitForLoadState('domcontentloaded').catch(() => {});
+    await waitForPageReadyState(page, 15000, 'Waiting for page readiness after clicking Login/Connexion.');
   }
 
   return page;
 }
 
-// Runs the 'waitForLoginAsSession' workflow.
+// Waits for the target login-as session tab/page to appear, then brings it to front once ready.
 export async function waitForLoginAsSession(page: Page, timeout: number): Promise<Page> {
-  const deadline = Date.now() + timeout;
-  while (Date.now() < deadline) {
-    const readyPage = await findLoginAsPage(page.context());
-    if (readyPage) {
-      await readyPage.bringToFront().catch(() => {});
-      await readyPage.waitForLoadState('domcontentloaded').catch(() => {});
-      return readyPage;
+  let readyPage: Page | null = null;
+  await expect
+    .poll(
+      async () => {
+        readyPage = await findLoginAsPage(page.context());
+        return !!readyPage;
+      },
+      {
+        timeout,
+        intervals: [300, 600, 1000, 1500, 2500],
+        message: 'Waiting for Salesforce Login-As session page to become available.',
+      }
+    )
+    .toBe(true);
+
+  if (readyPage) {
+    if (!readyPage.isClosed()) {
+      await readyPage.bringToFront();
     }
-    await page.waitForTimeout(400);
+    await waitForPageReadyState(readyPage, 15000, 'Waiting for Login-As page to reach interactive/complete state.');
+    return readyPage;
   }
+
   throw new Error('Login-as session was not detected in any open page.');
 }
 
-// Runs the 'waitForSetupLoginControl' workflow.
+// Polls for the setup Login/Connexion control to render either on the main page or inside setup iframes.
 async function waitForSetupLoginControl(page: Page, timeoutMs: number): Promise<void> {
   await expect
     .poll(
@@ -68,12 +82,16 @@ async function waitForSetupLoginControl(page: Page, timeoutMs: number): Promise<
 
         return false;
       },
-      { timeout: timeoutMs }
+      {
+        timeout: timeoutMs,
+        intervals: [250, 500, 1000, 2000],
+        message: 'Waiting for setup Login/Connexion control (page or iframe) to become available.',
+      }
     )
     .toBeTruthy();
 }
 
-// Returns a boolean result for 'isLoginAsSessionVisible'.
+// Detects whether current page already reflects an active login-as state.
 async function isLoginAsSessionVisible(page: Page): Promise<boolean> {
   const connectedText = page.getByText(/Connect.*en tant que|Logged in as/i).first();
   const logoutAsLink = page.getByRole('link', { name: /Se d.*connecter en tant que|Log out as|Logout as/i }).first();
@@ -86,7 +104,7 @@ async function isLoginAsSessionVisible(page: Page): Promise<boolean> {
   );
 }
 
-// Returns the result of 'findLoginAsPage'.
+// Scans open browser pages and returns the first page that appears to be in a login-as session.
 async function findLoginAsPage(context: BrowserContext): Promise<Page | null> {
   const pages = context.pages().filter((p) => !p.isClosed());
   for (const p of pages) {
@@ -95,7 +113,7 @@ async function findLoginAsPage(context: BrowserContext): Promise<Page | null> {
   return null;
 }
 
-// Runs the 'clickLoginFromSetupUserDetailFrame' workflow.
+// Clicks the legacy setup "login" input in the user-detail iframe row when available.
 async function clickLoginFromSetupUserDetailFrame(page: Page): Promise<boolean> {
   for (const frame of page.frames()) {
     const userDetailRow = frame.getByRole('row', { name: /User Detail.*Edit.*Sharing.*Reset Password.*Login/i }).first();
@@ -114,7 +132,7 @@ async function clickLoginFromSetupUserDetailFrame(page: Page): Promise<boolean> 
   return false;
 }
 
-// Runs the 'clickLoginAsControlIfPresent' workflow.
+// Fallback click strategy for Login/Connexion controls across page and iframe contexts.
 async function clickLoginAsControlIfPresent(page: Page): Promise<boolean> {
   const names = /^Login$|^Connexion$/i;
   const pageButton = page.getByRole('button', { name: names }).first();
@@ -145,7 +163,32 @@ async function clickLoginAsControlIfPresent(page: Page): Promise<boolean> {
   return false;
 }
 
-// Returns a boolean result for 'isSetupUrl'.
+// Identifies Salesforce setup URLs where login-as controls are expected.
 function isSetupUrl(url: string): boolean {
   return /\/lightning\/setup\//i.test(url) || /salesforce-setup\.com/i.test(url);
 }
+
+// Waits until the page reaches interactive/complete readiness after Salesforce async transitions.
+async function waitForPageReadyState(page: Page, timeout: number, message: string): Promise<void> {
+  if (page.isClosed()) return;
+
+  await expect
+    .poll(
+      async () => {
+        if (page.isClosed()) return false;
+        return page
+          .evaluate(() => {
+            const state = document.readyState;
+            return state === 'interactive' || state === 'complete';
+          })
+          .catch(() => false);
+      },
+      {
+        timeout,
+        intervals: [200, 400, 800, 1200, 2000],
+        message,
+      }
+    )
+    .toBe(true);
+}
+

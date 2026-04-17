@@ -1,4 +1,3 @@
-// Returns the result of 'getRecentPastDateFR'.
 export function getRecentPastDateFR(): string {
   const today = new Date();
   const daysToSubtract = Math.floor(Math.random() * 2) + 2;
@@ -10,3 +9,4 @@ export function getRecentPastDateFR(): string {
     year: 'numeric',
   });
 }
+

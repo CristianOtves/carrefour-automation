@@ -15,83 +15,95 @@ import {
   type VerificationRow,
 } from '../../src/utils/sf-registration-verification.util';
 import { writeRegistrationOutput } from '../../src/utils/registration-output.util';
+import { createBddSteps } from './support/bdd-steps.util';
 
-test('E2E registration to Salesforce verification', async ({ page, guestRegistrationData }) => {
-  test.setTimeout(6 * 60 * 1000);
+test.describe('Guest Registration To Salesforce', () => {
+  test.describe.configure({ timeout: 5 * 60 * 1000 });
 
-  const homePage = new HomePage(page);
-  const authPage = new AuthPage(page);
-  const registrationAccountPage = new RegistrationAccountPage(page);
-  const registrationCompanyPage = new RegistrationCompanyPage(page);
-  const registrationContactPage = new RegistrationContactPage(page);
-  const registrationReviewPage = new RegistrationReviewPage(page);
+  test('E2E registration to Salesforce verification', async ({ page, guestRegistrationData }) => {
+    const { Given, When, Then, And } = createBddSteps((title, body) => test.step(title, body));
 
-  const companyName = guestRegistrationData.company.company.denominationCommerciale;
-  const contactEmail = guestRegistrationData.contact.email;
-  const siret = guestRegistrationData.account.siret;
-  const city = guestRegistrationData.account.city;
+    const homePage = new HomePage(page);
+    const authPage = new AuthPage(page);
+    const registrationAccountPage = new RegistrationAccountPage(page);
+    const registrationCompanyPage = new RegistrationCompanyPage(page);
+    const registrationContactPage = new RegistrationContactPage(page);
+    const registrationReviewPage = new RegistrationReviewPage(page);
 
-  await test.step('Submit guest registration flow', async () => {
-    await homePage.goto();
-    await homePage.dismissCookies();
-    await homePage.openSignIn();
-    await authPage.dismissCookies();
-    await authPage.openCreateAccount();
-    await authPage.dismissCookies();
+    const companyName = guestRegistrationData.company.company.denominationCommerciale;
+    const contactEmail = guestRegistrationData.contact.email;
+    const siret = guestRegistrationData.account.siret;
+    const city = guestRegistrationData.account.city;
+    const rows: VerificationRow[] = [];
 
-    await registrationAccountPage.selectLegalForm();
-    await registrationAccountPage.fillAccountDetails(guestRegistrationData.account);
-    await registrationAccountPage.clickNext();
-
-    await registrationCompanyPage.completeCompanyStep(guestRegistrationData.company);
-    await registrationCompanyPage.clickNext();
-
-    await registrationContactPage.completeContactStep(guestRegistrationData.contact);
-
-    await registrationReviewPage.setNoMarketingConsent();
-    await registrationReviewPage.acceptTermsAndSubmit();
-    await registrationReviewPage.verifySuccessAndReturnHome();
-  });
-
-  await test.step('Persist artifact for traceability', async () => {
-    writeRegistrationOutput({
-      createdAt: new Date().toISOString(),
-      companyName,
-      contactEmail,
-      siret,
-      city,
+    await Given('a guest user starts account registration', async () => {
+      await homePage.goto();
+      await homePage.dismissCookies();
+      await homePage.openSignIn();
+      await authPage.dismissCookies();
+      await authPage.openCreateAccount();
+      await authPage.dismissCookies();
     });
+
+    await When('the user submits account and company details', async () => {
+      await registrationAccountPage.selectLegalForm();
+      await registrationAccountPage.fillAccountDetails(guestRegistrationData.account);
+      await registrationAccountPage.clickNext();
+
+      await registrationCompanyPage.completeCompanyStep(guestRegistrationData.company);
+      await registrationCompanyPage.clickNext();
+    });
+
+    await And('the user submits contact and review details', async () => {
+      await registrationContactPage.completeContactStep(guestRegistrationData.contact);
+      await registrationReviewPage.setNoMarketingConsent();
+      await registrationReviewPage.acceptTermsAndSubmit();
+      await registrationReviewPage.verifySuccessAndReturnHome();
+    });
+
+    await And('registration data is persisted for traceability', async () => {
+      writeRegistrationOutput({
+        createdAt: new Date().toISOString(),
+        companyName,
+        contactEmail,
+        siret,
+        city,
+      });
+    });
+
+    await Given('Salesforce home URL is configured', async () => {
+      const homeUrl = process.env.SF_HOME_URL;
+      if (!homeUrl) {
+        throw new Error('Missing SF_HOME_URL in environment.');
+      }
+    });
+
+    await When('the test authenticates to Salesforce', async () => {
+      const homeUrl = process.env.SF_HOME_URL as string;
+      await ensureAuthenticated(page, homeUrl);
+      await closeAppLauncherIfOpen(page);
+    });
+
+    await And('the created account is opened by SIRET', async () => {
+      await searchAndOpenAccount(page, companyName, siret);
+    });
+
+    await Then('Salesforce account and associated contact match submitted values', async () => {
+      await assertAccountDetails(page, companyName, siret, city, rows);
+      await assertAssociatedContactDetails(page, contactEmail, companyName, rows);
+    });
+
+    const summary = buildVerificationSummary(rows);
+    await test.info().attach('sf-entered-vs-verified.md', {
+      body: summary,
+      contentType: 'text/markdown',
+    });
+
+    const mismatches = rows.filter((row) => row.status === 'MISMATCH');
+    expect(
+      mismatches,
+      `Found ${mismatches.length} mismatch(es) between entered and verified values.\n${summary}`
+    ).toEqual([]);
   });
-
-  await test.step('Authenticate to Salesforce', async () => {
-    const homeUrl = process.env.SF_HOME_URL;
-    if (!homeUrl) {
-      throw new Error('Missing SF_HOME_URL in environment.');
-    }
-
-    await ensureAuthenticated(page, homeUrl);
-    await closeAppLauncherIfOpen(page);
-  });
-
-  await test.step('Search account by SIRET and open record', async () => {
-    await searchAndOpenAccount(page, companyName, siret);
-  });
-
-  const rows: VerificationRow[] = [];
-  await test.step('Verify account and associated contact details in Salesforce', async () => {
-    await assertAccountDetails(page, companyName, siret, city, rows);
-    await assertAssociatedContactDetails(page, contactEmail, companyName, rows);
-  });
-
-  const summary = buildVerificationSummary(rows);
-  await test.info().attach('sf-entered-vs-verified.md', {
-    body: summary,
-    contentType: 'text/markdown',
-  });
-
-  const mismatches = rows.filter((row) => row.status === 'MISMATCH');
-  expect(
-    mismatches,
-    `Found ${mismatches.length} mismatch(es) between entered and verified values.\n${summary}`
-  ).toEqual([]);
 });
+

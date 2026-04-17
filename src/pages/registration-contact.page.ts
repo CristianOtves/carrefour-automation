@@ -10,20 +10,13 @@ export type RegistrationContactData = {
   email: string;
 };
 export class RegistrationContactPage {
-
-
-  // Initializes this class with the active Playwright page instance.
   constructor(private readonly page: Page) {}
-
-  // Runs the 'selectSalutation' workflow.
   async selectSalutation(salutation: 'M' | 'MME'): Promise<void> {
     const salutationInput = this.page.getByRole('combobox', { name: 'Salutation' });
     await salutationInput.click();
     await this.page.getByRole('option', { name: salutation, exact: true }).click();
     await expect(salutationInput).toHaveText(salutation);
   }
-
-  // Runs the 'fillName' workflow.
   async fillName(firstName: string, lastName: string): Promise<void> {
     const firstNameInput = this.page.getByRole('textbox', { name: /^Pr.*nom$/ });
     await firstNameInput.fill(firstName);
@@ -31,8 +24,6 @@ export class RegistrationContactPage {
     const lastNameInput = this.page.getByRole('textbox', { name: /^Nom$/ });
     await lastNameInput.fill(lastName);
   }
-
-  // Runs the 'fillPhones' workflow.
   async fillPhones(landline: string, mobile: string): Promise<void> {
     await this.page.getByRole('textbox', { name: /T.*l.*phone fixe/i }).fill(landline);
 
@@ -40,8 +31,6 @@ export class RegistrationContactPage {
     await mobileInput.fill(mobile);
     await expect(mobileInput).toHaveValue(mobile);
   }
-
-  // Runs the 'selectRole' workflow.
   async selectRole(role?: string): Promise<string> {
     const roleSection = this.page.getByRole('group', { name: /obligatoire.*le/i });
     await expect(roleSection).toBeVisible();
@@ -78,13 +67,9 @@ export class RegistrationContactPage {
     await expect(selected.getByRole('option', { name: chosenRole, exact: true })).toBeVisible();
     return chosenRole;
   }
-
-  // Runs the 'fillEmail' workflow.
   async fillEmail(email: string): Promise<void> {
     await this.page.getByRole('textbox', { name: /Email de connexion/i }).fill(email);
   }
-
-  // Runs the 'completeContactStep' workflow.
   async completeContactStep(data: RegistrationContactData): Promise<void> {
     await this.selectSalutation(data.salutation);
     await this.fillName(data.firstName, data.lastName);
@@ -93,5 +78,6 @@ export class RegistrationContactPage {
     await this.fillEmail(data.email);
   }
 }
+
 
 

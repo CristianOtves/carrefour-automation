@@ -59,8 +59,6 @@ const STORE_ADDRESSES: StoreAddress[] = [
 
 // Use a deterministic default to avoid flaky "Nom Magasin" resolution.
 const DEFAULT_STABLE_CITY = 'BOULOGNE';
-
-// Returns the result of 'pickRandomStoreAddress'.
 export function pickRandomStoreAddress(preferredCity?: string): StoreAddress {
   const cityFromEnv = process.env.STORE_CITY?.trim();
   const targetCity = (preferredCity ?? cityFromEnv ?? DEFAULT_STABLE_CITY).toUpperCase();
@@ -75,3 +73,4 @@ export function pickRandomStoreAddress(preferredCity?: string): StoreAddress {
   // Last-resort fallback to keep function total.
   return STORE_ADDRESSES[0];
 }
+

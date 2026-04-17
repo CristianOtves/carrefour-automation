@@ -8,8 +8,6 @@ export type FrenchPhones = {
   landline: string;
   mobile: string;
 };
-
-// Returns the result of 'generateFrenchContact'.
 export function generateFrenchContact(): FrenchContact {
   const maleFirstNames = ['Julien', 'Thomas', 'Lucas', 'Pierre', 'Nicolas', 'Antoine'];
   const femaleFirstNames = ['Sophie', 'Camille', 'Claire', 'Marie', 'Laura', 'Julie'];
@@ -25,8 +23,6 @@ export function generateFrenchContact(): FrenchContact {
 
   return { salutation, firstName, lastName };
 }
-
-// Returns the result of 'generateFrenchPhones'.
 export function generateFrenchPhones(): FrenchPhones {
   const randomDigits = (length: number) =>
     Array.from({ length }, () => Math.floor(Math.random() * 10)).join('');
@@ -41,8 +37,6 @@ export function generateFrenchPhones(): FrenchPhones {
 
   return { landline, mobile };
 }
-
-// Returns the result of 'generateUniqueEmail'.
 export function generateUniqueEmail(): string {
   const base = 'shrirang.patherwalkar';
   const domain = '@osf.digital';
@@ -54,8 +48,6 @@ export type RegistrationContactProfile = FrenchContact &
   FrenchPhones & {
     email: string;
   };
-
-// Returns the result of 'generateRegistrationContactProfile'.
 export function generateRegistrationContactProfile(): RegistrationContactProfile {
   const contact = generateFrenchContact();
   const phones = generateFrenchPhones();
@@ -70,3 +62,4 @@ export function generateRegistrationContactProfile(): RegistrationContactProfile
     email,
   };
 }
+

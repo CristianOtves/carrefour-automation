@@ -8,6 +8,12 @@ import {
   REGISTRATION_UPLOAD_FILE_PATH,
 } from '../data/static/upload.constants';
 import { getRecentPastDateFR } from '../utils/date.util';
+import {
+  buildContactRequestInput,
+  CONTACT_STORE_POOL_DEFAULT,
+  pickRandomStore,
+  type ContactRequestInput,
+} from '../utils/contact-form.util';
 import { escapeRegex, randomDigitsUpTo } from '../utils/random.util';
 
 type GuestRegistrationData = {
@@ -28,7 +34,16 @@ type GuestRegistrationData = {
   contact: ReturnType<typeof generateRegistrationContactProfile>;
 };
 
-export const test = base.extend<{ guestRegistrationData: GuestRegistrationData }>({
+type ContactStoreRequestData = {
+  store: string;
+  input: ContactRequestInput;
+  seed?: string;
+};
+
+export const test = base.extend<{
+  guestRegistrationData: GuestRegistrationData;
+  contactStoreRequestData: ContactStoreRequestData;
+}>({
   guestRegistrationData: async ({}, use) => {
     const storeAddress = pickRandomStoreAddress();
 
@@ -48,6 +63,24 @@ export const test = base.extend<{ guestRegistrationData: GuestRegistrationData }
         expectedFileName: REGISTRATION_UPLOAD_FILE_NAME,
       },
       contact: generateRegistrationContactProfile(),
+    });
+  },
+  contactStoreRequestData: async ({}, use) => {
+    const seed = process.env.CONTACT_REQUEST_SEED?.trim() || undefined;
+    const storeOverride = process.env.CONTACT_REQUEST_STORE?.trim();
+    const poolFromEnv = process.env.CONTACT_REQUEST_STORES
+      ?.split(',')
+      .map((value) => value.trim())
+      .filter(Boolean);
+    const stores = poolFromEnv && poolFromEnv.length > 0 ? poolFromEnv : [...CONTACT_STORE_POOL_DEFAULT];
+
+    const store = storeOverride && storeOverride.length > 0 ? storeOverride : pickRandomStore(stores, seed);
+    const input = buildContactRequestInput(store, seed);
+
+    await use({
+      store,
+      input,
+      seed,
     });
   },
 });

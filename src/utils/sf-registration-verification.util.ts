@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { loginToSalesforceViaSoapFrontdoor } from './salesforce-soap-auth.util';
+import { escapeRegex } from './random.util';
 
 export type VerificationRow = {
   field: string;
@@ -7,8 +8,6 @@ export type VerificationRow = {
   observed: string;
   status: 'MATCH' | 'MISMATCH';
 };
-
-// Runs the 'ensureAuthenticated' workflow.
 export async function ensureAuthenticated(
   page: Page,
   homeUrl: string,
@@ -44,8 +43,6 @@ export async function ensureAuthenticated(
     await page.context().storageState({ path: persistAuthPath });
   }
 }
-
-// Runs the 'gotoWithAbortRecovery' workflow.
 export async function gotoWithAbortRecovery(page: Page, url: string): Promise<void> {
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
@@ -56,15 +53,19 @@ export async function gotoWithAbortRecovery(page: Page, url: string): Promise<vo
       const isNavigationRace = /ERR_ABORTED|interrupted by another navigation/i.test(message);
       if (!isNavigationRace) throw error;
 
-      await page.waitForLoadState('domcontentloaded').catch(() => {});
+      try {
+        await page.waitForLoadState('domcontentloaded');
+      } catch (waitError) {
+        console.warn(
+          `gotoWithAbortRecovery: load state wait failed on retry ${attempt + 1}/3 for ${url}. Cause: ${String(waitError)}`
+        );
+      }
       if (/\/lightning\//i.test(page.url())) return;
     }
   }
 
   throw new Error(`Navigation did not stabilize after retries for URL: ${url}`);
 }
-
-// Runs the 'closeAppLauncherIfOpen' workflow.
 export async function closeAppLauncherIfOpen(page: Page): Promise<void> {
   const appLauncherDialog = page.getByRole('dialog', { name: /app launcher/i });
   if (!(await appLauncherDialog.isVisible().catch(() => false))) return;
@@ -77,8 +78,6 @@ export async function closeAppLauncherIfOpen(page: Page): Promise<void> {
 
   await page.keyboard.press('Escape');
 }
-
-// Runs the 'searchAndOpenAccount' workflow.
 export async function searchAndOpenAccount(page: Page, accountName: string, siret: string): Promise<void> {
   const siretSearch = siret?.trim();
   if (!siretSearch) {
@@ -108,8 +107,6 @@ export async function searchAndOpenAccount(page: Page, accountName: string, sire
     `Account "${accountName}" (SIRET: ${siret}) was not found via SIRET global search after waiting ${Math.round(maxWaitMs / 1000)}s.`
   );
 }
-
-// Runs the 'assertAccountDetails' workflow.
 export async function assertAccountDetails(
   page: Page,
   companyName: string,
@@ -160,8 +157,6 @@ export async function assertAccountDetails(
     }
   }
 }
-
-// Runs the 'assertAssociatedContactDetails' workflow.
 export async function assertAssociatedContactDetails(
   page: Page,
   contactEmail: string,
@@ -235,8 +230,132 @@ export async function assertAssociatedContactDetails(
     throw new Error(`Account name "${companyName}" is not visible in related contacts.`);
   }
 }
+export async function assertNonRestrictiveAccountDetails(
+  page: Page,
+  rows: VerificationRow[],
+  contactFirstName: string,
+  contactLastName: string,
+  customerNumberDigits = 9
+): Promise<void> {
+  await page.waitForURL(/\/lightning\/r\/(?:Account|001)\//i, { timeout: 20000 }).catch(() => {});
+  await waitForRecordToSettle(page);
 
-// Returns the result of 'buildVerificationSummary'.
+  const hasProspectStatus = await verifyFieldHasValue(page, /statut|status/i, /(^|\W)prospect(\W|$)/i);
+  pushVerificationRow(rows, 'Account Status', 'Prospect', hasProspectStatus, hasProspectStatus ? 'Prospect' : 'Not visible');
+  if (!hasProspectStatus) {
+    throw new Error('Account status "Prospect" is not visible on the account record.');
+  }
+
+  const customerLabelPattern = /^num(?:\u00e9|e)ro client$/i;
+  const customerNumberPattern = new RegExp(`\\b\\d{${customerNumberDigits}}\\b`);
+  const customerNumber = await findValueNearLabel(page, customerLabelPattern, customerNumberPattern);
+  const hasValidCustomerNumber = !!customerNumber && customerNumberPattern.test(customerNumber);
+  pushVerificationRow(
+    rows,
+    'Numero Client',
+    `${customerNumberDigits}-digit number`,
+    hasValidCustomerNumber,
+    customerNumber ?? 'Not visible'
+  );
+  if (!hasValidCustomerNumber) {
+    throw new Error(`A valid ${customerNumberDigits}-digit customer number is not visible near "Numero Client".`);
+  }
+
+  const associatedSection = page.getByRole('article', { name: /contacts associ(?:\u00e9|e)s/i }).first();
+
+  const hasAssociatedSection = await verifyVisible(associatedSection, 30000);
+  pushVerificationRow(
+    rows,
+    'Contacts associes section',
+    'Visible',
+    hasAssociatedSection,
+    hasAssociatedSection ? 'Visible' : 'Not visible'
+  );
+  if (!hasAssociatedSection) {
+    throw new Error('The "Contacts associes" section is not visible on the account record.');
+  }
+
+  const associatedContactLinks = associatedSection.locator('h3 a').filter({ hasText: /\S/ });
+
+  const associatedCount = await associatedContactLinks.count();
+  const hasSingleAssociatedContact = associatedCount === 1;
+  pushVerificationRow(rows, 'Contacts associes count', '1', hasSingleAssociatedContact, String(associatedCount));
+  if (!hasSingleAssociatedContact) {
+    throw new Error(`Expected exactly 1 associated contact in "Contacts associes", but found ${associatedCount}.`);
+  }
+
+  const associatedContactName = normalizeInline(
+    (
+      await associatedContactLinks
+        .first()
+        .innerText()
+        .catch(() => '')
+    ).trim()
+  );
+  if (!associatedContactName) {
+    throw new Error('Unable to read the associated contact name from "Contacts associes".');
+  }
+
+  const expectedContactNamePattern = new RegExp(
+    `${escapeRegex(contactFirstName)}.*${escapeRegex(contactLastName)}|${escapeRegex(contactLastName)}.*${escapeRegex(contactFirstName)}`,
+    'i'
+  );
+  const isExpectedAssociatedContact = expectedContactNamePattern.test(associatedContactName);
+  pushVerificationRow(
+    rows,
+    'Associated Contact Name',
+    `${contactFirstName} ${contactLastName}`,
+    isExpectedAssociatedContact,
+    associatedContactName
+  );
+  if (!isExpectedAssociatedContact) {
+    throw new Error(
+      `Associated contact "${associatedContactName}" does not match expected contact "${contactFirstName} ${contactLastName}".`
+    );
+  }
+
+  const detailsPanel = page.locator('#tab-3').first();
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const found = await detailsPanel.getByText('Contact de facturation', { exact: true }).count();
+    if (found > 0) break;
+    await page.mouse.wheel(0, 1200);
+    await page.waitForTimeout(200);
+  }
+
+  const billingLabel = detailsPanel.getByText('Contact de facturation', { exact: true }).first();
+  await expect(billingLabel).toBeVisible({ timeout: 30000 });
+  await billingLabel.scrollIntoViewIfNeeded();
+
+  const billingField = billingLabel.locator('xpath=ancestor::*[@role="listitem" or self::li][1]');
+  const billingContactLink = billingField.locator('a[href*="/lightning/r/Contact/"]').first();
+  await expect(billingContactLink).toBeVisible({ timeout: 15000 });
+  const billingContactValue = normalizeInline((await billingContactLink.innerText()).trim()) || null;
+  const hasBillingContact = !!billingContactValue;
+  pushVerificationRow(
+    rows,
+    'Contact de facturation',
+    `${contactFirstName} ${contactLastName}`,
+    hasBillingContact,
+    billingContactValue ?? 'Not visible'
+  );
+  if (!hasBillingContact) {
+    throw new Error('No value is visible for "Contact de facturation".');
+  }
+
+  const isBillingSameAsAssociated = normalizeInline(billingContactValue ?? '') === associatedContactName;
+  pushVerificationRow(
+    rows,
+    'Billing vs Associated Contact',
+    associatedContactName,
+    isBillingSameAsAssociated,
+    billingContactValue ?? 'Not visible'
+  );
+  if (!isBillingSameAsAssociated) {
+    throw new Error(
+      `"Contact de facturation" (${billingContactValue}) does not match associated contact (${associatedContactName}).`
+    );
+  }
+}
 export function buildVerificationSummary(rows: VerificationRow[]): string {
   const header = '| Field | Entered | Observed in Salesforce | Status |\n|---|---|---|---|';
   const lines = rows.map((row) => {
@@ -244,15 +363,11 @@ export function buildVerificationSummary(rows: VerificationRow[]): string {
   });
   return ['## Entered vs Verified', header, ...lines].join('\n');
 }
-
-// Returns a boolean result for 'isOnLogin'.
 async function isOnLogin(page: Page): Promise<boolean> {
   const url = page.url();
   if (/my\.salesforce\.com\/\?ec=|login/i.test(url)) return true;
   return page.getByRole('textbox', { name: /username/i }).isVisible().catch(() => false);
 }
-
-// Runs the 'tryFillAndEnter' workflow.
 async function tryFillAndEnter(locator: Locator, value: string): Promise<boolean> {
   try {
     if (!(await locator.isVisible({ timeout: 3000 }).catch(() => false))) return false;
@@ -264,8 +379,6 @@ async function tryFillAndEnter(locator: Locator, value: string): Promise<boolean
     return false;
   }
 }
-
-// Runs the 'searchFromGlobalSearch' workflow.
 async function searchFromGlobalSearch(page: Page, value: string): Promise<void> {
   await closeAppLauncherIfOpen(page);
 
@@ -294,8 +407,6 @@ async function searchFromGlobalSearch(page: Page, value: string): Promise<void> 
 
   throw new Error('Unable to locate a usable Salesforce global search input.');
 }
-
-// Runs the 'openAccountFromResults' workflow.
 async function openAccountFromResults(page: Page, accountName: string, allowAnyAccountLink = false): Promise<boolean> {
   const looseNamePattern = new RegExp(
     accountName
@@ -323,8 +434,6 @@ async function openAccountFromResults(page: Page, accountName: string, allowAnyA
 
   return false;
 }
-
-// Runs the 'waitAndOpenAccountIfPresent' workflow.
 async function waitAndOpenAccountIfPresent(
   page: Page,
   accountName: string,
@@ -339,8 +448,6 @@ async function waitAndOpenAccountIfPresent(
 
   return false;
 }
-
-// Runs the 'waitForRecordToSettle' workflow.
 async function waitForRecordToSettle(page: Page): Promise<void> {
   const loadingIndicators = [
     page.getByText(/^Loading$/i).first(),
@@ -350,8 +457,6 @@ async function waitForRecordToSettle(page: Page): Promise<void> {
     await indicator.waitFor({ state: 'hidden', timeout: 15000 }).catch(() => {});
   }
 }
-
-// Runs the 'verifyVisible' workflow.
 async function verifyVisible(locator: Locator, timeout: number): Promise<boolean> {
   try {
     await expect(locator).toBeVisible({ timeout });
@@ -360,8 +465,6 @@ async function verifyVisible(locator: Locator, timeout: number): Promise<boolean
     return false;
   }
 }
-
-// Runs the 'pushVerificationRow' workflow.
 function pushVerificationRow(
   rows: VerificationRow[],
   field: string,
@@ -376,13 +479,51 @@ function pushVerificationRow(
     status: matched ? 'MATCH' : 'MISMATCH',
   });
 }
+async function verifyFieldHasValue(page: Page, labelPattern: RegExp, valuePattern: RegExp): Promise<boolean> {
+  const scoped = page.locator('div, li, article, section').filter({ has: page.getByText(labelPattern) });
+  const count = await scoped.count().catch(() => 0);
 
-// Returns the result of 'escapeMd'.
+  for (let i = 0; i < count; i++) {
+    const container = scoped.nth(i);
+    const text = normalizeInline((await container.innerText().catch(() => '')).trim());
+    if (valuePattern.test(text)) return true;
+  }
+
+  return false;
+}
+async function findValueNearLabel(page: Page, labelPattern: RegExp, valuePattern?: RegExp): Promise<string | null> {
+  const scoped = page.locator('div, li, article, section').filter({ has: page.getByText(labelPattern) });
+  const count = await scoped.count().catch(() => 0);
+
+  for (let i = 0; i < count; i++) {
+    const container = scoped.nth(i);
+
+    const linkText = normalizeInline((await container.locator('a').first().innerText().catch(() => '')).trim());
+    if (linkText && !labelPattern.test(linkText) && (!valuePattern || valuePattern.test(linkText))) {
+      return linkText;
+    }
+
+    const fullText = normalizeInline((await container.innerText().catch(() => '')).trim());
+    const chunks = fullText.split(/\n+/).map((part) => normalizeInline(part)).filter(Boolean);
+    for (const chunk of chunks) {
+      if (labelPattern.test(chunk)) continue;
+      if (!valuePattern || valuePattern.test(chunk)) return chunk;
+    }
+
+    if (valuePattern) {
+      const match = fullText.match(valuePattern);
+      if (match?.[0]) return normalizeInline(match[0]);
+    }
+  }
+
+  return null;
+}
+function normalizeInline(value: string): string {
+  return value.replace(/\s+/g, ' ').trim();
+}
 function escapeMd(value: string): string {
   return (value ?? '').replaceAll('|', '\\|').replaceAll('\n', ' ');
 }
-
-// Returns the result of 'readPositiveIntEnv'.
 function readPositiveIntEnv(key: string, fallback: number): number {
   const raw = process.env[key];
   if (!raw) return fallback;
@@ -390,15 +531,10 @@ function readPositiveIntEnv(key: string, fallback: number): number {
   if (!Number.isFinite(parsed) || parsed <= 0) return fallback;
   return Math.floor(parsed);
 }
-
-// Runs the 'searchRetryDelayMs' workflow.
 function searchRetryDelayMs(attempt: number): number {
   if (attempt <= 2) return 3000;
   if (attempt <= 6) return 7000;
   return 12000;
 }
 
-// Returns the result of 'escapeRegex'.
-function escapeRegex(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
+
