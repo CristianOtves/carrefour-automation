@@ -1,22 +1,28 @@
-# Playwright
+# Dependencies
 node_modules/
-/test-results/
-/playwright-report/
-/blob-report/
-/playwright/.cache/
-/playwright/.auth/
-/artifacts/
+**/node_modules/
 
-# Local environment and secrets
+# Build and report outputs
+playwright-report/
+test-results/
+artifacts/
+Reporting/Styling/dist/
+Reporting/reports/
+Automation_Report.html
+
+# Temporary files
+tmp-results/
+*.log
+
+# Environment and secrets
 .env
-.env.local
+.env.*
 !.env.example
-secrets/*.local.json
-!secrets/credentials.example.json
+Reporting/.env
+secrets/*.json
+!secrets/*.example.json
 
-# Local assistant workspace state
+# OS/editor
+.DS_Store
+.vscode/
 .allai/
-
-
-
-
