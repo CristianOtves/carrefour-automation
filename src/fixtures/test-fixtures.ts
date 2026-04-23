@@ -1,6 +1,11 @@
 import { test as base, expect } from '@playwright/test';
 import { generateFrenchCompanyProfile } from '../data/factories/company.factory';
-import { generateRegistrationContactProfile } from '../data/factories/contact.factory';
+import {
+  generateFrenchContact,
+  generateFrenchPhones,
+  generateRegistrationContactProfile,
+  generateUniqueEmail,
+} from '../data/factories/contact.factory';
 import { generateValidSiret } from '../data/factories/identity.factory';
 import { pickRandomStoreAddress } from '../data/factories/store-address.factory';
 import {
@@ -40,9 +45,24 @@ type ContactStoreRequestData = {
   seed?: string;
 };
 
+type AccountContactUpdateData = {
+  account: {
+    siret: string;
+    landline: string;
+    comments: string;
+  };
+  contact: {
+    firstName: string;
+    lastName: string;
+    mobile: string;
+    email: string;
+  };
+};
+
 export const test = base.extend<{
   guestRegistrationData: GuestRegistrationData;
   contactStoreRequestData: ContactStoreRequestData;
+  accountContactUpdateData: AccountContactUpdateData;
 }>({
   guestRegistrationData: async ({}, use) => {
     const storeAddress = pickRandomStoreAddress();
@@ -81,6 +101,26 @@ export const test = base.extend<{
       store,
       input,
       seed,
+    });
+  },
+  accountContactUpdateData: async ({}, use) => {
+    const updateContact = generateFrenchContact();
+    const updatePhones = generateFrenchPhones();
+    const siret = generateValidSiret();
+    const commentsToken = new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 12);
+
+    await use({
+      account: {
+        siret,
+        landline: updatePhones.landline,
+        comments: `Automation update ${commentsToken}`,
+      },
+      contact: {
+        firstName: updateContact.firstName,
+        lastName: updateContact.lastName,
+        mobile: updatePhones.mobile,
+        email: generateUniqueEmail(),
+      },
     });
   },
 });

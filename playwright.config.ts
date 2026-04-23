@@ -42,14 +42,14 @@ const slowMo = Number(process.env.SLOW_MO ?? 500);
 export default defineConfig({
   testDir: './tests',
   timeout: defaultTimeout,
-  /* Run tests in files in parallel */
-  fullyParallel: true,
+  /* Run tests sequentially for Salesforce stability. */
+  fullyParallel: false,
   /* Fail the build on CI if you accidentally left test.only in the source code. */
   forbidOnly: !!process.env.CI,
   /* Retry on CI only */
   retries: process.env.CI ? 2 : 0,
-  /* Opt out of parallel tests on CI. */
-  workers: process.env.CI ? 1 : undefined,
+  /* Use a single worker across all environments. */
+  workers: 1,
   /* Reporter to use. See https://playwright.dev/docs/test-reporters */
   reporter: [
     ['list'],

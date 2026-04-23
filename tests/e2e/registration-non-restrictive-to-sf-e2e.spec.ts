@@ -1,4 +1,4 @@
-import { expect, test } from '../../src/fixtures/test-fixtures';
+import { test } from '../../src/fixtures/test-fixtures';
 import { AuthPage } from '../../src/pages/auth.page';
 import { HomePage } from '../../src/pages/home.page';
 import { RegistrationAccountPage } from '../../src/pages/registration-account.page';
@@ -9,14 +9,24 @@ import {
   assertAccountDetails,
   assertAssociatedContactDetails,
   assertNonRestrictiveAccountDetails,
-  buildVerificationSummary,
   closeAppLauncherIfOpen,
   ensureAuthenticated,
   searchAndOpenAccount,
   type VerificationRow,
 } from '../../src/utils/sf-registration-verification.util';
+import {
+  openMagasinsTab,
+  switchToAllListView,
+  verifyMagasinRestrictifCreationClientState,
+} from '../../src/utils/sf-contact-request-verification.util';
 import { writeRegistrationOutput } from '../../src/utils/registration-output.util';
 import { createBddSteps } from './support/bdd-steps.util';
+import {
+  assertNoVerificationMismatches,
+  attachPng,
+  attachVerificationSummary,
+  requireEnv,
+} from './support/spec-reporting.util';
 
 test.describe('Guest Non-Restrictive Registration To Salesforce', () => {
   test.describe.configure({ timeout: 5 * 60 * 1000 });
@@ -35,6 +45,7 @@ test.describe('Guest Non-Restrictive Registration To Salesforce', () => {
     const contactEmail = guestRegistrationData.contact.email;
     const contactFirstName = guestRegistrationData.contact.firstName;
     const contactLastName = guestRegistrationData.contact.lastName;
+    const nonRestrictiveStore = 'BOULOGNE';
     const siret = guestRegistrationData.account.siret;
     const city = guestRegistrationData.account.city;
     const rows: VerificationRow[] = [];
@@ -76,16 +87,20 @@ test.describe('Guest Non-Restrictive Registration To Salesforce', () => {
     });
 
     await Given('Salesforce home URL is configured', async () => {
-      const homeUrl = process.env.SF_HOME_URL;
-      if (!homeUrl) {
-        throw new Error('Missing SF_HOME_URL in environment.');
-      }
+      requireEnv('SF_HOME_URL');
     });
 
     await When('the test authenticates to Salesforce', async () => {
-      const homeUrl = process.env.SF_HOME_URL as string;
+      const homeUrl = requireEnv('SF_HOME_URL');
       await ensureAuthenticated(page, homeUrl);
       await closeAppLauncherIfOpen(page);
+    });
+
+    await And('BOULOGNE magasin has Restrictif - Création client unchecked', async () => {
+      await openMagasinsTab(page);
+      await switchToAllListView(page);
+      const checkboxScreenshot = await verifyMagasinRestrictifCreationClientState(page, nonRestrictiveStore, false);
+      await attachPng('magasin-restrictif-creation-client-unchecked.png', checkboxScreenshot);
     });
 
     await And('the created account is opened by SIRET', async () => {
@@ -101,18 +116,8 @@ test.describe('Guest Non-Restrictive Registration To Salesforce', () => {
       await assertNonRestrictiveAccountDetails(page, rows, contactFirstName, contactLastName, 9);
     });
 
-    const summary = buildVerificationSummary(rows);
-    await test.info().attach('sf-entered-vs-verified.md', {
-      body: summary,
-      contentType: 'text/markdown',
-    });
-
-    const mismatches = rows.filter((row) => row.status === 'MISMATCH');
-    // Handles expect for the current workflow.
-    expect(
-      mismatches,
-      `Found ${mismatches.length} mismatch(es) between entered and verified values.\n${summary}`
-    ).toEqual([]);
+    const summary = await attachVerificationSummary(rows);
+    assertNoVerificationMismatches(rows, summary);
   });
 });
 

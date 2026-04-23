@@ -1,6 +1,7 @@
-import { expect, type BrowserContext, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { type VerificationRow } from './sf-registration-verification.util';
 import { escapeRegex } from './random.util';
+import { normalizeInline } from './text.util';
 import { pollAnyVisible, waitUntilHidden } from './wait.util';
 // Performs resolve active salesforce page as part of the workflow.
 export async function resolveActiveSalesforcePage(context: BrowserContext, sfHomeUrl: string): Promise<Page> {
@@ -47,6 +48,137 @@ export async function openStoreResponsibleUser(page: Page, storeName: string): P
   await page.waitForURL(/\/lightning\/r\/User\//i, { timeout: 30000 }).catch(() => {});
   return responsibleName;
 }
+
+// Resolves active Salesforce page from a root page without exposing BrowserContext usage in specs.
+export async function resolveActiveSalesforcePageFromRoot(page: Page, sfHomeUrl: string): Promise<Page> {
+  return resolveActiveSalesforcePage(page.context(), sfHomeUrl);
+}
+
+// Opens a Magasin record and verifies "Restrictif - Création client" checked state, returning screenshot evidence.
+export async function verifyMagasinRestrictifCreationClientState(
+  page: Page,
+  storeName: string,
+  expectedChecked: boolean
+): Promise<Buffer> {
+  const listSearch = page.getByRole('searchbox', { name: /Search this list|Rechercher dans cette liste/i }).first();
+  await expect(listSearch).toBeVisible({ timeout: 20000 });
+  await listSearch.fill(storeName);
+  await listSearch.press('Enter');
+  await waitForListReady(page);
+
+  const storeLink = page.getByRole('link', { name: new RegExp(`^${escapeRegex(storeName)}$`, 'i') }).first();
+  await expect(storeLink).toBeVisible({ timeout: 30000 });
+  await storeLink.click();
+  await page.waitForURL(/\/lightning\/r\/Magasin__c\//i, { timeout: 30000 }).catch(() => {});
+
+  const fieldLabel = /Restrictif\s*-\s*Cr(?:\u00e9|e)ation client/i;
+  const labelText = page.getByText(fieldLabel).first();
+  const readRestrictifState = async (): Promise<boolean | null> => {
+    const labeledInput = page.getByLabel(fieldLabel).first();
+    if (await labeledInput.isVisible().catch(() => false)) {
+      return await labeledInput.isChecked().catch(() => false);
+    }
+
+    const namedCheckbox = page.getByRole('checkbox', { name: fieldLabel }).first();
+    if (await namedCheckbox.isVisible().catch(() => false)) {
+      const ariaChecked = (await namedCheckbox.getAttribute('aria-checked'))?.toLowerCase();
+      if (ariaChecked === 'true') return true;
+      if (ariaChecked === 'false') return false;
+    }
+
+    const fieldListItem = page
+      .locator('[role="listitem"], li, .slds-form-element, .slds-item')
+      .filter({ has: page.getByText(fieldLabel) })
+      .first();
+    if (await fieldListItem.isVisible().catch(() => false)) {
+      const text = normalizeInline((await fieldListItem.innerText().catch(() => '')).trim());
+      if (/(^|\W)(true|vrai|oui|checked|coch[ée])(\W|$)/i.test(text)) return true;
+      if (/(^|\W)(false|faux|non|unchecked|d[ée]coch[ée])(\W|$)/i.test(text)) return false;
+
+      const inputInsideField = fieldListItem.locator('input[type="checkbox"]').first();
+      if (await inputInsideField.isVisible().catch(() => false)) {
+        return await inputInsideField.isChecked().catch(() => false);
+      }
+
+      const roleCheckboxInsideField = fieldListItem.locator('[role="checkbox"]').first();
+      if (await roleCheckboxInsideField.isVisible().catch(() => false)) {
+        const ariaChecked = (await roleCheckboxInsideField.getAttribute('aria-checked'))?.toLowerCase();
+        if (ariaChecked === 'true') return true;
+        if (ariaChecked === 'false') return false;
+      }
+    }
+
+    return null;
+  };
+
+  await expect
+    .poll(
+      async () => {
+        if (await labelText.isVisible().catch(() => false)) return true;
+        await page.mouse.wheel(0, 900);
+        return false;
+      },
+      {
+        timeout: 30000,
+        intervals: [250, 500, 1000, 2000],
+        message: 'Waiting for "Restrictif - Création client" field on Magasin details page.',
+      }
+    )
+    .toBeTruthy();
+
+  await labelText.scrollIntoViewIfNeeded().catch(() => undefined);
+
+  await expect
+    .poll(readRestrictifState, {
+      timeout: 30000,
+      intervals: [250, 500, 1000, 2000],
+      message: 'Waiting for a readable checked state of "Restrictif - Création client".',
+    })
+    .not.toBeNull();
+  const isChecked = (await readRestrictifState()) as boolean;
+
+  if (isChecked !== expectedChecked) {
+    throw new Error(
+      `Expected "Restrictif - Création client" for store "${storeName}" to be ${expectedChecked ? 'checked' : 'unchecked'}, but observed ${isChecked ? 'checked' : 'unchecked'}.`
+    );
+  }
+
+  const fieldContainerByLabel = labelText.locator(
+    'xpath=ancestor::*[@role="listitem" or self::li or contains(@class,"slds-form-element")][1]'
+  );
+  if (await fieldContainerByLabel.isVisible().catch(() => false)) {
+    await fieldContainerByLabel.scrollIntoViewIfNeeded().catch(() => undefined);
+    await page.waitForTimeout(250);
+    return fieldContainerByLabel.screenshot();
+  }
+
+  const explicitValueBlock = page
+    .locator('[role="listitem"], li')
+    .filter({ has: page.getByText(fieldLabel) })
+    .filter({ has: page.getByText(/True|False|Vrai|Faux|Oui|Non/i) })
+    .first();
+  if (await explicitValueBlock.isVisible().catch(() => false)) {
+    await explicitValueBlock.scrollIntoViewIfNeeded().catch(() => undefined);
+    await page.waitForTimeout(250);
+    return explicitValueBlock.screenshot();
+  }
+
+  // Last resort: keep a small clipped screenshot around the label area rather than full page.
+  const labelBox = await labelText.boundingBox();
+  if (labelBox) {
+    const viewport = page.viewportSize();
+    return page.screenshot({
+      clip: {
+        x: Math.max(0, labelBox.x - 40),
+        y: Math.max(0, labelBox.y - 80),
+        width: Math.min(labelBox.width + 520, Math.max(200, viewport?.width ?? 1280)),
+        height: Math.max(180, labelBox.height + 180),
+      },
+    });
+  }
+
+  return page.screenshot({ fullPage: true });
+}
 // Waits for wait for lightning shell ready to reach a stable state.
 export async function waitForLightningShellReady(page: Page): Promise<void> {
   const globalHeader = page.getByRole('navigation', { name: /En-t.te global|Global Header/i }).first();
@@ -58,30 +190,110 @@ export async function waitForLightningShellReady(page: Page): Promise<void> {
 // Performs open contact request from notifications as part of the workflow.
 export async function openContactRequestFromNotifications(page: Page, expectedTextPattern: RegExp): Promise<void> {
   await waitForLightningShellReady(page);
-  const notificationsButton = page.getByRole('button', { name: 'Notifications' }).first();
+  const notificationsButton = page.getByRole('button', { name: /Notifications/i }).first();
   await expect(notificationsButton).toBeVisible({ timeout: 30000 });
-  await notificationsButton.click();
 
-  const notificationsDialog = page.getByRole('dialog', { name: /Notifications/i }).first();
-  await expect(notificationsDialog).toBeVisible({ timeout: 30000 });
+  const attemptedIndexes = new Set<number>();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const notificationsDialog = await openNotificationsDialog(page, notificationsButton);
+    const contactEntries = notificationsDialog.locator('li a').filter({ hasText: /Demande de contact/i });
 
-  await expect
-    .poll(async () => await notificationsDialog.locator('li a').count(), {
-      timeout: 30000,
-      intervals: [250, 500, 1000, 2000],
-      message: 'Waiting for notification entries to render in the Notifications dialog.',
-    })
-    .toBeGreaterThan(0);
+    await expect
+      .poll(async () => await contactEntries.count(), {
+        timeout: 30000,
+        intervals: [250, 500, 1000, 2000],
+        message: 'Waiting for "Demande de contact" notification entries to render.',
+      })
+      .toBeGreaterThan(0);
 
-  const expectedEntry = notificationsDialog.locator('li a').filter({ hasText: expectedTextPattern }).first();
-  if (await expectedEntry.isVisible().catch(() => false)) {
-    await expectedEntry.click();
-    return;
+    const count = await contactEntries.count();
+    let targetIndex = -1;
+    for (let i = 0; i < count; i++) {
+      const entry = contactEntries.nth(i);
+      const text = normalizeInline((await entry.innerText().catch(() => '')).trim());
+      if (expectedTextPattern.test(text) && !attemptedIndexes.has(i)) {
+        targetIndex = i;
+        break;
+      }
+    }
+
+    if (targetIndex < 0) {
+      for (let i = 0; i < count; i++) {
+        if (!attemptedIndexes.has(i)) {
+          targetIndex = i;
+          break;
+        }
+      }
+    }
+    if (targetIndex < 0) break;
+
+    attemptedIndexes.add(targetIndex);
+    await contactEntries.nth(targetIndex).click();
+
+    const openedValidRecord = await waitForContactRequestRecordOpenResult(page, 15000);
+    if (openedValidRecord) return;
   }
 
-  const firstContactEntry = notificationsDialog.locator('li a').filter({ hasText: /Demande de contact/i }).first();
-  await expect(firstContactEntry).toBeVisible({ timeout: 30000 });
-  await firstContactEntry.click();
+  throw new Error(
+    'Unable to open a valid "Message client" record from notifications. Opened entries resolved to missing/unavailable records.'
+  );
+}
+
+// Opens notifications tray and waits for dialog render.
+async function openNotificationsDialog(page: Page, notificationsButton: Locator): Promise<Locator> {
+  await notificationsButton.click();
+  const notificationsDialog = page.getByRole('dialog', { name: /Notifications/i }).first();
+  await expect(notificationsDialog).toBeVisible({ timeout: 30000 });
+  return notificationsDialog;
+}
+
+// Returns true when a valid contact-request record is open, false when Salesforce shows record-not-found state.
+async function waitForContactRequestRecordOpenResult(page: Page, timeout: number): Promise<boolean> {
+  const messageClientHeading = page.getByText(/Message client/i);
+  const detailsMarker = page.getByText(/^Objet$|^Description de la demande$/i);
+  const missingRecordAlert = page.getByText(/Nous rencontrons un problème|enregistrement.*introuvable/i);
+  const impossibleToLoadTab = page.getByRole('link', { name: /Impossible de charger/i });
+
+  let outcome: 'valid' | 'invalid' | 'pending' = 'pending';
+  await expect
+    .poll(
+      async (): Promise<'valid' | 'invalid' | 'pending'> => {
+        if (await anyVisible(missingRecordAlert)) {
+          outcome = 'invalid';
+          return outcome;
+        }
+
+        const url = page.url();
+        if (/\/lightning\/r\/ContactRequest\//i.test(url) && (await anyVisible(impossibleToLoadTab))) {
+          outcome = 'invalid';
+          return outcome;
+        }
+
+        if ((await anyVisible(messageClientHeading)) || (await anyVisible(detailsMarker))) {
+          outcome = 'valid';
+          return outcome;
+        }
+        outcome = 'pending';
+        return outcome;
+      },
+      {
+        timeout,
+        intervals: [250, 500, 1000, 2000],
+        message: 'Waiting for contact-request navigation outcome (valid record or missing-record alert).',
+      }
+    )
+    .not.toBe('pending');
+
+  return outcome === 'valid';
+}
+
+// Returns true when at least one matched locator instance is visible.
+async function anyVisible(locator: Locator): Promise<boolean> {
+  const count = await locator.count().catch(() => 0);
+  for (let i = 0; i < count; i++) {
+    if (await locator.nth(i).isVisible().catch(() => false)) return true;
+  }
+  return false;
 }
 // Performs verify field value as part of the workflow.
 export async function verifyFieldValue(page: Page, label: string, expectedValue: string, rows: VerificationRow[]): Promise<void> {
@@ -150,6 +362,23 @@ export async function clickAndMaybeCapturePopup(page: Page, clickAction: () => P
   if (!popup) return page;
   await popup.waitForLoadState('domcontentloaded').catch(() => {});
   return popup;
+}
+
+// Opens setup "User Detail" and returns popup page when Salesforce spawns a new tab.
+export async function openCurrentUserDetail(page: Page): Promise<Page> {
+  return clickAndMaybeCapturePopup(page, async () => {
+    await page.getByRole('button', { name: /User Detail/i }).first().click();
+  });
+}
+
+// Builds notification text pattern for contact-request entries.
+export function contactRequestNotificationPattern(firstName: string, lastName: string): RegExp {
+  return new RegExp(`${escapeRegex(lastName)}\\s+${escapeRegex(firstName)}\\s+vous\\s+a\\s+contact`, 'i');
+}
+
+// Waits until Message client record page content is visible.
+export async function waitForMessageClientRecord(page: Page): Promise<void> {
+  await expect(page.getByText(/Message client/i).first()).toBeVisible({ timeout: 30000 });
 }
 // Waits for wait for magasins landing to reach a stable state.
 async function waitForMagasinsLanding(page: Page): Promise<void> {
@@ -235,9 +464,5 @@ function pushVerificationRow(
     observed,
     status: matched ? 'MATCH' : 'MISMATCH',
   });
-}
-// Builds or transforms data for normalize inline.
-function normalizeInline(value: string): string {
-  return value.replace(/\s+/g, ' ').trim();
 }
 

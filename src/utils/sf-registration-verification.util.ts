@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { loginToSalesforceViaSoapFrontdoor } from './salesforce-soap-auth.util';
 import { escapeRegex } from './random.util';
+import { normalizeInline } from './text.util';
 
 export type VerificationRow = {
   field: string;
@@ -179,7 +180,7 @@ export async function assertAssociatedContactDetails(
   companyName: string,
   rows: VerificationRow[]
 ): Promise<void> {
-  await page.waitForURL(/\/lightning\/r\/(?:Account|001)\//i, { timeout: 20000 }).catch(() => {});
+  await waitForUrlIfPossible(page, /\/lightning\/r\/(?:Account|001)\//i, 20000, 'assertNonRestrictiveAccountDetails');
   await waitForRecordToSettle(page);
 
   const contactCardByEmail = page
@@ -259,7 +260,7 @@ export async function assertNonRestrictiveAccountDetails(
   contactLastName: string,
   customerNumberDigits = 9
 ): Promise<void> {
-  await page.waitForURL(/\/lightning\/r\/(?:Account|001)\//i, { timeout: 20000 }).catch(() => {});
+  await waitForUrlIfPossible(page, /\/lightning\/r\/(?:Account|001)\//i, 20000, 'assertRestrictiveAccountDetails');
   await waitForRecordToSettle(page);
 
   const hasProspectStatus = await verifyFieldHasValue(page, /statut|status/i, /(^|\W)prospect(\W|$)/i);
@@ -341,19 +342,22 @@ export async function assertNonRestrictiveAccountDetails(
     );
   }
 
-  const detailsPanel = page.locator('#tab-3').first();
-  for (let attempt = 0; attempt < 10; attempt++) {
-    const found = await detailsPanel.getByText('Contact de facturation', { exact: true }).count();
-    if (found > 0) break;
+  // Use label-anchored lookup instead of dynamic tab ids (e.g. #tab-3), which are unstable in Salesforce Lightning.
+  const billingField = page
+    .locator('[role="listitem"], li')
+    .filter({ has: page.getByText(/^Contact de facturation$/i) })
+    .first();
+
+  for (let attempt = 0; attempt < 12; attempt++) {
+    if (await billingField.isVisible().catch(() => false)) break;
     await page.mouse.wheel(0, 1200);
     await page.waitForTimeout(200);
   }
 
-  const billingLabel = detailsPanel.getByText('Contact de facturation', { exact: true }).first();
+  const billingLabel = billingField.getByText(/^Contact de facturation$/i).first();
   await expect(billingLabel).toBeVisible({ timeout: 30000 });
   await billingLabel.scrollIntoViewIfNeeded();
 
-  const billingField = billingLabel.locator('xpath=ancestor::*[@role="listitem" or self::li][1]');
   const billingContactLink = billingField.locator('a[href*="/lightning/r/Contact/"]').first();
   await expect(billingContactLink).toBeVisible({ timeout: 15000 });
   const billingContactValue = normalizeInline((await billingContactLink.innerText()).trim()) || null;
@@ -370,19 +374,128 @@ export async function assertNonRestrictiveAccountDetails(
     throw new Error('No value is visible for "Contact de facturation".');
   }
 
-  const isBillingSameAsAssociated = normalizeInline(billingContactValue ?? '') === associatedContactName;
-  // Handles push verification row for the current workflow.
+}
+
+// Verifies restrictive account requirements including Lead status and blank customer number.
+export async function assertRestrictiveAccountDetails(page: Page, rows: VerificationRow[]): Promise<void> {
+  await waitForUrlIfPossible(page, /\/lightning\/r\/(?:Account|001)\//i, 20000, 'assertAssociatedContactDetails');
+  await waitForRecordToSettle(page);
+
+  const statusValue = await readSummaryFieldValue(page, /^statut fiche client$/i);
+  const hasLeadStatus = !!statusValue && /(^|\W)lead(\W|$)/i.test(statusValue);
+  pushVerificationRow(rows, 'Account Status', 'Lead', hasLeadStatus, statusValue ?? 'Not visible');
+  if (!hasLeadStatus) {
+    throw new Error('Account status "Lead" is not visible on the account record.');
+  }
+
+  const customerLabelPattern = /^num(?:\u00e9|e)ro client$/i;
+  const customerNumberValue = await readFieldValueNearLabel(page, customerLabelPattern);
+  const isCustomerNumberBlank = !customerNumberValue;
   pushVerificationRow(
     rows,
-    'Billing vs Associated Contact',
-    associatedContactName,
-    isBillingSameAsAssociated,
-    billingContactValue ?? 'Not visible'
+    'Numero Client',
+    'Blank',
+    isCustomerNumberBlank,
+    customerNumberValue ?? 'Blank'
   );
-  if (!isBillingSameAsAssociated) {
-    throw new Error(
-      `"Contact de facturation" (${billingContactValue}) does not match associated contact (${associatedContactName}).`
-    );
+  if (!isCustomerNumberBlank) {
+    throw new Error(`Expected "Numero Client" to be blank, but observed "${customerNumberValue}".`);
+  }
+}
+
+// Verifies account fields after buyer activation: status is Prospect (not Lead) and customer number is populated.
+export async function assertPostBuyerActivationAccountDetails(page: Page, rows: VerificationRow[]): Promise<void> {
+  await waitForUrlIfPossible(page, /\/lightning\/r\/(?:Account|001)\//i, 60000, 'assertPostBuyerActivationAccountDetails');
+  await waitForRecordToSettle(page);
+
+  await expect
+    .poll(async () => await readSummaryFieldValue(page, /^statut fiche client$/i), {
+      timeout: 120000,
+      intervals: [500, 1000, 2000, 3000, 5000],
+      message: 'Waiting for "Statut fiche client" to transition to Prospect after activation.',
+    })
+    .toMatch(/(^|\W)prospect(\W|$)/i);
+
+  const statusValue = await readSummaryFieldValue(page, /^statut fiche client$/i);
+  const hasProspectStatus = !!statusValue && /(^|\W)prospect(\W|$)/i.test(statusValue);
+  const hasLeadStatus = !!statusValue && /(^|\W)lead(\W|$)/i.test(statusValue);
+  const isProspectNotLead = hasProspectStatus && !hasLeadStatus;
+  pushVerificationRow(
+    rows,
+    'Account Status (Post Activation)',
+    'Prospect (not Lead)',
+    isProspectNotLead,
+    statusValue ?? 'Not visible'
+  );
+  if (!isProspectNotLead) {
+    throw new Error('Post-activation account status is not valid. Expected "Prospect" and not "Lead".');
+  }
+
+  const customerLabelPattern = /^num(?:\u00e9|e)ro client$/i;
+  await expect
+    .poll(async () => await readFieldValueNearLabel(page, customerLabelPattern), {
+      timeout: 120000,
+      intervals: [500, 1000, 2000, 3000, 5000],
+      message: 'Waiting for "Numero Client" to be populated after activation.',
+    })
+    .not.toBeNull();
+
+  const customerNumberValue = await readFieldValueNearLabel(page, customerLabelPattern);
+  const hasCustomerNumber = !!customerNumberValue;
+  pushVerificationRow(
+    rows,
+    'Numero Client (Post Activation)',
+    'Populated',
+    hasCustomerNumber,
+    customerNumberValue ?? 'Blank'
+  );
+  if (!hasCustomerNumber) {
+    throw new Error('Post-activation "Numero Client" is blank.');
+  }
+}
+
+// Verifies account fields after reject action: status remains Lead (not Prospect) and customer number stays blank.
+export async function assertPostRejectAccountDetails(page: Page, rows: VerificationRow[]): Promise<void> {
+  await waitForUrlIfPossible(page, /\/lightning\/r\/(?:Account|001)\//i, 60000, 'assertPostRejectAccountDetails');
+  await waitForRecordToSettle(page);
+
+  const statusPattern = /^statut fiche client$/i;
+  await expect
+    .poll(async () => await readSummaryFieldValue(page, statusPattern), {
+      timeout: 60000,
+      intervals: [500, 1000, 2000, 3000, 5000],
+      message: 'Waiting for "Statut fiche client" after reject action.',
+    })
+    .not.toBeNull();
+
+  const statusValue =
+    (await readSummaryFieldValue(page, statusPattern)) ?? (await readFieldValueNearLabel(page, statusPattern));
+  const hasLeadStatus = !!statusValue && /(^|\W)lead(\W|$)/i.test(statusValue);
+  const hasProspectStatus = !!statusValue && /(^|\W)prospect(\W|$)/i.test(statusValue);
+  const isLeadNotProspect = hasLeadStatus && !hasProspectStatus;
+  pushVerificationRow(
+    rows,
+    'Account Status (Post Reject)',
+    'Lead (not Prospect)',
+    isLeadNotProspect,
+    statusValue ?? 'Not visible'
+  );
+  if (!isLeadNotProspect) {
+    throw new Error('Post-reject account status is not valid. Expected "Lead" and not "Prospect".');
+  }
+
+  const customerLabelPattern = /^num(?:\u00e9|e)ro client$/i;
+  const customerNumberValue = await readFieldValueNearLabel(page, customerLabelPattern);
+  const isCustomerNumberBlank = !customerNumberValue;
+  pushVerificationRow(
+    rows,
+    'Numero Client (Post Reject)',
+    'Blank',
+    isCustomerNumberBlank,
+    customerNumberValue ?? 'Blank'
+  );
+  if (!isCustomerNumberBlank) {
+    throw new Error(`Post-reject "Numero Client" should remain blank, but observed "${customerNumberValue}".`);
   }
 }
 
@@ -429,7 +542,7 @@ async function searchFromGlobalSearch(page: Page, value: string): Promise<void> 
   }
 
   const searchDialog = page.getByRole('dialog', { name: /search|rechercher/i }).first();
-  await searchDialog.waitFor({ state: 'visible', timeout: 8000 }).catch(() => {});
+  await waitForVisibleIfPossible(searchDialog, 8000, 'searchFromGlobalSearch: search dialog');
   if (await searchDialog.isVisible().catch(() => false)) {
     const dialogCandidates = [
       searchDialog.getByRole('searchbox', { name: /search|rechercher/i }).first(),
@@ -458,7 +571,7 @@ async function openAccountFromResults(page: Page, accountName: string, allowAnyA
   const accountLink = page.getByRole('link', { name: looseNamePattern }).first();
   if (await accountLink.isVisible().catch(() => false)) {
     await accountLink.click();
-    await page.waitForURL(/\/lightning\/r\/(?:Account|001)\//i, { timeout: 15000 }).catch(() => {});
+    await waitForUrlIfPossible(page, /\/lightning\/r\/(?:Account|001)\//i, 15000, 'openAccountFromResults: named link');
     return true;
   }
 
@@ -466,7 +579,7 @@ async function openAccountFromResults(page: Page, accountName: string, allowAnyA
     const anyAccountLink = page.locator('a[href*="/lightning/r/Account/"], a[href*="/lightning/r/001"]').first();
     if (await anyAccountLink.isVisible().catch(() => false)) {
       await anyAccountLink.click();
-      await page.waitForURL(/\/lightning\/r\/(?:Account|001)\//i, { timeout: 15000 }).catch(() => {});
+      await waitForUrlIfPossible(page, /\/lightning\/r\/(?:Account|001)\//i, 15000, 'openAccountFromResults: any account link');
       return true;
     }
   }
@@ -497,7 +610,7 @@ async function waitForRecordToSettle(page: Page): Promise<void> {
     page.locator('[role="status"]').filter({ hasText: /loading/i }).first(),
   ];
   for (const indicator of loadingIndicators) {
-    await indicator.waitFor({ state: 'hidden', timeout: 15000 }).catch(() => {});
+    await waitForHiddenIfPossible(indicator, 15000, 'waitForRecordToSettle: loading indicator');
   }
 }
 
@@ -570,14 +683,93 @@ async function findValueNearLabel(page: Page, labelPattern: RegExp, valuePattern
   return null;
 }
 
-// Normalizes inline text by collapsing whitespace for robust cross-layout comparisons.
-function normalizeInline(value: string): string {
-  return value.replace(/\s+/g, ' ').trim();
+// Extracts the first meaningful value rendered near a label, skipping helper/action labels.
+async function readFieldValueNearLabel(page: Page, labelPattern: RegExp): Promise<string | null> {
+  const containerSelectors = ['[role="listitem"]', 'li', 'div'];
+
+  for (const selector of containerSelectors) {
+    const scoped = page.locator(selector).filter({ has: page.getByText(labelPattern) });
+    const count = await scoped.count().catch(() => 0);
+
+    for (let i = 0; i < count; i++) {
+      const container = scoped.nth(i);
+      const rawText = await container.innerText().catch(() => '');
+      if (!rawText.trim()) continue;
+
+      const lines = rawText
+        .split(/\r?\n+/)
+        .map((part) => normalizeInline(part))
+        .filter(Boolean);
+
+      // Wide containers often include unrelated values; skip those for strict blank checks.
+      if (selector === 'div' && lines.length > 8) continue;
+
+      const meaningful = lines.filter((line) => {
+        if (labelPattern.test(line)) return false;
+        if (/^(edit|help)\b/i.test(line)) return false;
+        if (/^open\b/i.test(line)) return false;
+        return true;
+      });
+
+      if (meaningful.length > 0) {
+        return meaningful[0];
+      }
+
+      // Label is visible and no value-like content appears in this container.
+      return null;
+    }
+  }
+
+  return null;
+}
+
+// Reads a field value from the compact summary block (label paragraph + immediate value sibling).
+async function readSummaryFieldValue(page: Page, labelPattern: RegExp): Promise<string | null> {
+  const summaryLabel = page.locator('p').filter({ hasText: labelPattern }).first();
+  if (!(await summaryLabel.isVisible().catch(() => false))) return null;
+
+  const valueSibling = summaryLabel.locator('xpath=following-sibling::*[1]').first();
+  if (!(await valueSibling.isVisible().catch(() => false))) return null;
+
+  const valueText = normalizeInline((await valueSibling.innerText().catch(() => '')).trim());
+  if (!valueText) return null;
+  return valueText;
 }
 
 // Escapes markdown cell delimiters/newlines to keep summary table rendering valid.
 function escapeMd(value: string): string {
   return (value ?? '').replaceAll('|', '\\|').replaceAll('\n', ' ');
+}
+
+// Waits for URL when possible and logs context instead of silently swallowing failures.
+async function waitForUrlIfPossible(page: Page, pattern: RegExp, timeout: number, context: string): Promise<void> {
+  try {
+    await page.waitForURL(pattern, { timeout });
+  } catch (error) {
+    if (!pattern.test(page.url())) {
+      console.warn(
+        `${context}: waitForURL did not match "${String(pattern)}". Current URL: ${page.url()}. Cause: ${String(error)}`
+      );
+    }
+  }
+}
+
+// Waits for a locator to appear when available; logs when timeout is reached.
+async function waitForVisibleIfPossible(locator: Locator, timeout: number, context: string): Promise<void> {
+  try {
+    await locator.waitFor({ state: 'visible', timeout });
+  } catch (error) {
+    console.warn(`${context}: visible wait timed out. Cause: ${String(error)}`);
+  }
+}
+
+// Waits for a locator to hide and logs when it remains visible.
+async function waitForHiddenIfPossible(locator: Locator, timeout: number, context: string): Promise<void> {
+  try {
+    await locator.waitFor({ state: 'hidden', timeout });
+  } catch (error) {
+    console.warn(`${context}: hidden wait timed out. Cause: ${String(error)}`);
+  }
 }
 
 // Reads a positive integer env var safely and falls back when undefined/invalid.

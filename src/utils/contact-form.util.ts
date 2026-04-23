@@ -43,6 +43,35 @@ export async function openSignInFromHome(page: Page): Promise<Page> {
 
   throw new Error('Unable to open login page from home via "Se connecter".');
 }
+
+// Navigates from public home to contact-support page.
+export async function openContactSupportFromHome(page: Page): Promise<Page> {
+  await page.goto('/promocash/', { waitUntil: 'domcontentloaded' });
+  await dismissCookies(page);
+  const loginPage = await openSignInFromHome(page);
+  await dismissCookies(loginPage);
+
+  const contactStoreLink = loginPage.getByRole('link', { name: /Contacter votre magasin/i }).first();
+  await contactStoreLink.scrollIntoViewIfNeeded();
+  await contactStoreLink.click();
+
+  const supportPage = await waitForPageByUrl(page.context(), /\/promocash\/contactsupport/i, 30000);
+  await dismissCookies(supportPage);
+  return supportPage;
+}
+
+// Submits contact-support request and verifies success confirmation.
+export async function submitContactSupportAndAssertSuccess(
+  page: Page,
+  input: ContactRequestInput,
+  store: string
+): Promise<void> {
+  await fillContactSupportForm(page, input);
+  await page.getByRole('button', { name: /Envoyer ma demande/i }).click();
+  await expect(
+    page.getByText(new RegExp(`Votre message a .* envoy.*${escapeRegex(store)}.*recontact`, 'i')).first()
+  ).toBeVisible({ timeout: 30000 });
+}
 // Waits for wait for page by url to reach a stable state.
 export async function waitForPageByUrl(context: BrowserContext, urlPattern: RegExp, timeoutMs: number): Promise<Page> {
   const deadline = Date.now() + timeoutMs;

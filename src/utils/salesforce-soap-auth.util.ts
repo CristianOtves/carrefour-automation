@@ -12,7 +12,7 @@ type SoapEnv = {
   passwordWithToken: string;
   apiVersion: string;
 };
-// Builds or transforms data for create soap frontdoor url from env.
+// Creates a frontdoor URL by logging in via SOAP and preserving the configured SF_HOME_URL path.
 export async function createSoapFrontdoorUrlFromEnv(): Promise<string> {
   const env = readSoapEnv();
   const { sessionId, serverUrl } = await soapLogin({
@@ -28,7 +28,7 @@ export async function createSoapFrontdoorUrlFromEnv(): Promise<string> {
     homeUrl: env.homeUrl,
   });
 }
-// Handles login to salesforce via soap frontdoor for the current workflow.
+// Navigates through SOAP frontdoor and waits until Lightning shell is reached.
 export async function loginToSalesforceViaSoapFrontdoor(page: Page): Promise<void> {
   const frontdoorUrl = await createSoapFrontdoorUrlFromEnv();
   await page.goto(frontdoorUrl, { waitUntil: 'domcontentloaded' });
@@ -41,7 +41,7 @@ export async function loginToSalesforceViaSoapFrontdoor(page: Page): Promise<voi
     })
     .toBeTruthy();
 }
-// Retrieves read soap env from the current context.
+// Reads and validates SOAP/auth environment needed for API login.
 function readSoapEnv(): SoapEnv {
   const soapLoginBaseUrl = firstDefined(process.env.SF_SOAP_LOGIN_URL, process.env.SF_LOGIN_URL);
   const homeUrl = normalizeEnvValue(process.env.SF_HOME_URL);
@@ -67,7 +67,7 @@ function readSoapEnv(): SoapEnv {
     apiVersion,
   };
 }
-// Handles soap login for the current workflow.
+// Executes Partner SOAP login and returns session context required by frontdoor.
 async function soapLogin(params: {
   soapLoginBaseUrl: string;
   username: string;
@@ -97,7 +97,15 @@ async function soapLogin(params: {
 
   const rawXml = await response.text();
   if (!response.ok()) {
-    throw new Error(`SOAP login failed (${response.status()}): ${extractFault(rawXml)}`);
+    const fault = extractFault(rawXml);
+    if (/INVALID_LOGIN/i.test(fault)) {
+      throw new Error(
+        `SOAP INVALID_LOGIN for user "${params.username}". ` +
+          `Check SF_PASSWORD_WITH_TOKEN (or SF_PASSWORD + SF_SECURITY_TOKEN), ` +
+          `sandbox username, and whether the user is locked.`
+      );
+    }
+    throw new Error(`SOAP login failed (${response.status()}): ${fault}`);
   }
 
   const sessionId = extractXmlTag(rawXml, 'sessionId');
@@ -109,36 +117,36 @@ async function soapLogin(params: {
 
   return { sessionId, serverUrl };
 }
-// Builds or transforms data for build frontdoor url.
+// Builds frontdoor URL against the instance returned by SOAP login.
 function buildFrontdoorUrl(params: { sessionId: string; serverUrl: string; homeUrl: string }): string {
   const instanceOrigin = new URL(params.serverUrl).origin;
   const homePath = getPathAndSearch(params.homeUrl);
   return `${instanceOrigin}/secur/frontdoor.jsp?sid=${encodeURIComponent(params.sessionId)}&retURL=${encodeURIComponent(homePath)}`;
 }
-// Retrieves get path and search from the current context.
+// Keeps only path+query for retURL so frontdoor redirects into expected app route.
 function getPathAndSearch(url: string): string {
   const parsed = new URL(url);
   const path = parsed.pathname || '/lightning/page/home';
   const search = parsed.search || '';
   return `${path}${search}`;
 }
-// Retrieves extract xml tag from the current context.
+// Extracts first value for a SOAP/XML tag, namespace-agnostic.
 function extractXmlTag(xml: string, tagName: string): string | null {
   const pattern = new RegExp(`<(?:\\w+:)?${tagName}>([\\s\\S]*?)<\\/(?:\\w+:)?${tagName}>`, 'i');
   const match = xml.match(pattern);
   return match?.[1]?.trim() ?? null;
 }
-// Retrieves extract fault from the current context.
+// Reads SOAP faultstring when present, otherwise returns a short raw XML preview.
 function extractFault(xml: string): string {
   const faultString = extractXmlTag(xml, 'faultstring');
   if (faultString) return faultString;
   return xml.slice(0, 400);
 }
-// Builds or transforms data for trim trailing slash.
+// Normalizes base URLs to avoid double slashes in endpoint construction.
 function trimTrailingSlash(value: string): string {
   return value.replace(/\/+$/, '');
 }
-// Builds or transforms data for escape xml.
+// Escapes user-controlled values inserted into SOAP XML payloads.
 function escapeXml(value: string): string {
   return value
     .replaceAll('&', '&amp;')
@@ -147,17 +155,17 @@ function escapeXml(value: string): string {
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&apos;');
 }
-// Handles first defined for the current workflow.
+// Returns the first non-empty env value after trimming.
 function firstDefined(...values: Array<string | undefined>): string | undefined {
   return values.map(normalizeEnvValue).find((value) => Boolean(value));
 }
-// Builds or transforms data for normalize env value.
+// Trims env vars and maps blank strings to undefined.
 function normalizeEnvValue(value: string | undefined): string | undefined {
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : undefined;
 }
-// Builds or transforms data for build password with token.
+// Supports either combined password+token env var or split password/token vars.
 function buildPasswordWithToken(
   password: string | undefined,
   securityToken: string | undefined,

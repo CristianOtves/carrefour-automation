@@ -57,6 +57,17 @@ export async function waitForLoginAsSession(page: Page, timeout: number): Promis
   throw new Error('Login-as session was not detected in any open page.');
 }
 
+// Exits the current login-as session and waits for the logout-as control to disappear.
+export async function logoutLoginAsSession(page: Page): Promise<void> {
+  const logoutAsLink = page
+    .getByRole('link', { name: /Se d.*connecter en tant que|Log out as|Logout as/i })
+    .first();
+  if (!(await logoutAsLink.isVisible().catch(() => false))) return;
+
+  await logoutAsLink.click();
+  await expect(logoutAsLink).toHaveCount(0, { timeout: 30000 });
+}
+
 // Polls for the setup Login/Connexion control to render either on the main page or inside setup iframes.
 async function waitForSetupLoginControl(page: Page, timeoutMs: number): Promise<void> {
   await expect
@@ -124,12 +135,46 @@ async function clickLoginFromSetupUserDetailFrame(page: Page): Promise<boolean> 
     const hasLogin = await loginInput.isVisible({ timeout: 10000 }).catch(() => false);
     if (!hasLogin) continue;
 
-    await loginInput.scrollIntoViewIfNeeded().catch(() => {});
-    await loginInput.click({ timeout: 10000 });
+    try {
+      await loginInput.scrollIntoViewIfNeeded();
+    } catch (error) {
+      console.warn(`clickLoginFromSetupUserDetailFrame: scrollIntoViewIfNeeded failed. Cause: ${String(error)}`);
+    }
+    await dismissSessionEndedDialogIfPresent(page);
+
+    try {
+      await loginInput.click({ timeout: 10000 });
+    } catch (error) {
+      const message = String(error);
+      const blockedByOverlay = /intercepts pointer events|Timeout.*click/i.test(message);
+      if (!blockedByOverlay) throw error;
+
+      await dismissSessionEndedDialogIfPresent(page);
+      await loginInput.click({ timeout: 10000 });
+    }
     return true;
   }
 
   return false;
+}
+
+// Dismisses Salesforce "Your session has ended" modal if it blocks interactions.
+async function dismissSessionEndedDialogIfPresent(page: Page): Promise<void> {
+  const endedDialog = page.getByRole('dialog', { name: /Your session has ended/i }).first();
+  if (!(await endedDialog.isVisible().catch(() => false))) return;
+
+  const returnToPage = endedDialog.getByRole('button', { name: /Return to Page/i }).first();
+  const loginAgain = endedDialog.getByRole('button', { name: /^Log In$/i }).first();
+
+  if (await returnToPage.isVisible().catch(() => false)) {
+    await returnToPage.click().catch(() => undefined);
+  } else if (await loginAgain.isVisible().catch(() => false)) {
+    await loginAgain.click().catch(() => undefined);
+  } else {
+    await page.keyboard.press('Escape').catch(() => undefined);
+  }
+
+  await expect(endedDialog).toHaveCount(0, { timeout: 10000 }).catch(() => undefined);
 }
 
 // Fallback click strategy for Login/Connexion controls across page and iframe contexts.

@@ -1,4 +1,4 @@
-import { expect, test } from '../../src/fixtures/test-fixtures';
+import { test } from '../../src/fixtures/test-fixtures';
 import { AuthPage } from '../../src/pages/auth.page';
 import { HomePage } from '../../src/pages/home.page';
 import { RegistrationAccountPage } from '../../src/pages/registration-account.page';
@@ -8,7 +8,6 @@ import { RegistrationReviewPage } from '../../src/pages/registration-review.page
 import {
   assertAccountDetails,
   assertAssociatedContactDetails,
-  buildVerificationSummary,
   closeAppLauncherIfOpen,
   ensureAuthenticated,
   searchAndOpenAccount,
@@ -16,6 +15,7 @@ import {
 } from '../../src/utils/sf-registration-verification.util';
 import { writeRegistrationOutput } from '../../src/utils/registration-output.util';
 import { createBddSteps } from './support/bdd-steps.util';
+import { assertNoVerificationMismatches, attachVerificationSummary, requireEnv } from './support/spec-reporting.util';
 
 test.describe('Guest Registration To Salesforce', () => {
   test.describe.configure({ timeout: 5 * 60 * 1000 });
@@ -73,14 +73,11 @@ test.describe('Guest Registration To Salesforce', () => {
     });
 
     await Given('Salesforce home URL is configured', async () => {
-      const homeUrl = process.env.SF_HOME_URL;
-      if (!homeUrl) {
-        throw new Error('Missing SF_HOME_URL in environment.');
-      }
+      requireEnv('SF_HOME_URL');
     });
 
     await When('the test authenticates to Salesforce', async () => {
-      const homeUrl = process.env.SF_HOME_URL as string;
+      const homeUrl = requireEnv('SF_HOME_URL');
       await ensureAuthenticated(page, homeUrl);
       await closeAppLauncherIfOpen(page);
     });
@@ -94,18 +91,8 @@ test.describe('Guest Registration To Salesforce', () => {
       await assertAssociatedContactDetails(page, contactEmail, companyName, rows);
     });
 
-    const summary = buildVerificationSummary(rows);
-    await test.info().attach('sf-entered-vs-verified.md', {
-      body: summary,
-      contentType: 'text/markdown',
-    });
-
-    const mismatches = rows.filter((row) => row.status === 'MISMATCH');
-    // Handles expect for the current workflow.
-    expect(
-      mismatches,
-      `Found ${mismatches.length} mismatch(es) between entered and verified values.\n${summary}`
-    ).toEqual([]);
+    const summary = await attachVerificationSummary(rows);
+    assertNoVerificationMismatches(rows, summary);
   });
 });
 

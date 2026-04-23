@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { deterministicIndex } from '../utils/random.util';
 
 export type RegistrationAccountData = {
   siret: string;
@@ -7,12 +8,14 @@ export type RegistrationAccountData = {
   streetName: string;
   postalCode: string;
   city?: string;
+  preferredStore?: string;
   postalCitySuggestion: RegExp;
 };
+
 export class RegistrationAccountPage {
-  // Initializes this object with required page/context dependencies.
   constructor(private readonly page: Page) {}
-  // Performs fill account details as part of the workflow.
+
+  // Completes account step fields and stabilizes country/store selection.
   async fillAccountDetails(data: RegistrationAccountData): Promise<void> {
     await this.page.getByRole('textbox', { name: /SIRET/i }).fill(data.siret);
     await this.page.getByRole('textbox', { name: /Num.*voie/i }).fill(data.streetNumber);
@@ -24,9 +27,10 @@ export class RegistrationAccountPage {
 
     await this.page.getByText(data.postalCitySuggestion).first().click();
     await this.ensureCountry('FRANCE');
-    await this.selectNomMagasin(data.city);
+    await this.selectNomMagasin(data.preferredStore ?? data.city);
   }
-  // Performs select street type as part of the workflow.
+
+  // Selects a street type deterministically when preferredOption is not provided.
   async selectStreetType(preferredOption?: string): Promise<string> {
     const streetTypeInput = this.page.getByRole('textbox', { name: /Type de voie/i });
     await streetTypeInput.click();
@@ -50,12 +54,13 @@ export class RegistrationAccountPage {
       throw new Error('No street type options available to select.');
     }
 
-    const selectedOption = labels[Math.floor(Math.random() * labels.length)];
+    const selectedOption = labels[deterministicIndex(labels.length, 'registration-account-street-type')];
     await streetTypeList.getByText(selectedOption, { exact: true }).click();
     await expect(streetTypeInput).toHaveValue(selectedOption);
     return selectedOption;
   }
-  // Performs select legal form as part of the workflow.
+
+  // Selects legal form with deterministic fallback and avoids known association-only trap values.
   async selectLegalForm(preferredOption?: string): Promise<string> {
     const legalForm = this.page.getByRole('combobox', { name: /Forme juridique/i });
     await legalForm.click();
@@ -81,23 +86,24 @@ export class RegistrationAccountPage {
       throw new Error('No legal form options available to select.');
     }
 
-    // Keep this one protection to avoid the known mandatory-field trap.
     const associationPattern = /association|associative|loi\s*1901|n[°o]\s*d['’]?\s*association/i;
     const safeLabels = labels.filter((label) => !associationPattern.test(label));
     const candidatePool = safeLabels.length > 0 ? safeLabels : labels;
 
-    const selectedOption = candidatePool[Math.floor(Math.random() * candidatePool.length)];
+    const selectedOption = candidatePool[deterministicIndex(candidatePool.length, 'registration-account-legal-form')];
     await this.page.getByRole('option', { name: selectedOption, exact: true }).click();
     await expect(legalForm).toContainText(selectedOption);
     return selectedOption;
   }
-  // Performs click next as part of the workflow.
+
+  // Advances to the next registration step once the CTA is visible.
   async clickNext(): Promise<void> {
     const nextButton = this.page.getByRole('button', { name: 'Suivant' });
     await expect(nextButton).toBeVisible();
     await nextButton.click();
   }
-  // Performs ensure country as part of the workflow.
+
+  // Retries country selection because Salesforce validation can remain stale after initial selection.
   async ensureCountry(country: string): Promise<void> {
     const countryCombobox = this.page.getByRole('combobox', { name: /Pays/i });
     const countryError = this.page.getByText(/Veuillez modifier le pays/i).first();
@@ -127,7 +133,8 @@ export class RegistrationAccountPage {
 
     await expect(countryError).toBeHidden({ timeout: 10000 });
   }
-  // Performs select nom magasin as part of the workflow.
+
+  // Chooses a store, preferring options that include expectedCity if provided.
   async selectNomMagasin(expectedCity?: string): Promise<string> {
     const nomMagasin = this.page.getByRole('combobox', { name: /Nom Magasin/i });
     await nomMagasin.click();
@@ -151,14 +158,16 @@ export class RegistrationAccountPage {
     await expect(nomMagasin).not.toContainText(/Nom Magasin/i);
     return selected;
   }
-  // Retrieves read list values from the current context.
+
+  // Reads all unique visible list labels across Salesforce option/listitem render variants.
   private async readListValues(listbox: Locator): Promise<string[]> {
     const optionTexts = await listbox.getByRole('option').allInnerTexts();
     const listItemTexts = await listbox.locator('[role="listitem"]').allInnerTexts();
     const raw = [...optionTexts, ...listItemTexts];
     return Array.from(new Set(raw.map((item) => item.trim()).filter(Boolean)));
   }
-  // Performs open country list and read options as part of the workflow.
+
+  // Opens country listbox and returns the visible option labels for downstream selection.
   private async openCountryListAndReadOptions(): Promise<string[]> {
     const countryCombobox = this.page.getByRole('combobox', { name: /Pays/i });
     await countryCombobox.click();
@@ -167,7 +176,8 @@ export class RegistrationAccountPage {
     await expect(listbox).toBeVisible({ timeout: 10000 });
     return this.readListValues(listbox);
   }
-  // Performs select country from visible list as part of the workflow.
+
+  // Selects a country with role-based option first, then exact text fallback.
   private async selectCountryFromVisibleList(country: string): Promise<void> {
     const listbox = this.page.locator('[role="listbox"]:visible').last();
     await expect(listbox).toBeVisible({ timeout: 10000 });
@@ -183,6 +193,3 @@ export class RegistrationAccountPage {
     await optionByText.click();
   }
 }
-
-
-

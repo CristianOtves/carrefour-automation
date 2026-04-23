@@ -58,6 +58,9 @@ export class RegistrationReviewPage {
     const successMessage = this.page.getByText(
       /Votre compte a bien|Votre demande de cr(?:\u00E9|e)ation de compte a (?:\u00E9|e)t(?:\u00E9|e) transf(?:\u00E9|e)r(?:\u00E9|e)e/i
     );
+    const duplicateAccountMessage = this.page.getByText(
+      /Ce compte est d(?:\u00E9|e)j(?:\u00E0|a) existant|Mot de passe oubli(?:\u00E9|e)|page de connexion/i
+    );
     const submissionErrorMessage = this.page.getByText(
       /Erreur lors de la cr(?:\u00E9|e)ation de votre compte, contacter un administrateur\./i
     );
@@ -65,10 +68,16 @@ export class RegistrationReviewPage {
     await expect
       .poll(
         async () => {
+          if (await duplicateAccountMessage.isVisible().catch(() => false)) {
+            const url = this.page.url();
+            throw new Error(
+              `Registration blocked in UI: account already exists ("Ce compte est deja existant..."). URL: ${url}`
+            );
+          }
           if (await submissionErrorMessage.isVisible().catch(() => false)) {
             const url = this.page.url();
             throw new Error(
-              `Registration submission failed in UI: "Erreur lors de la creation de votre compte...". URL: ${url}`
+              `Registration backend error in UI: "Erreur lors de la creation de votre compte...". URL: ${url}`
             );
           }
           return await successMessage.isVisible().catch(() => false);

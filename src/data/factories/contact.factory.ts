@@ -43,7 +43,7 @@ export function generateFrenchPhones(): FrenchPhones {
 export function generateUniqueEmail(): string {
   const base = 'shrirang.patherwalkar';
   const domain = '@osf.digital';
-  const randomNumber = Math.floor(Math.random() * 1000);
+  const randomNumber = String(Math.floor(Math.random() * 10000)).padStart(4, '0');
   return `${base}+${randomNumber}${domain}`;
 }
 

@@ -14,6 +14,9 @@ node_modules/
 secrets/*.local.json
 !secrets/credentials.example.json
 
+# Local assistant workspace state
+.allai/
+
 
 
 
