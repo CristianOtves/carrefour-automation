@@ -1,0 +1,16 @@
+{
+  "[LOT 2] Support tickets - CMS Pages – Editorial Content migration": [
+    {
+      "epic_key": "CRFRM-392",
+      "story_id": "CRFRM-393",
+      "story_status": "Closed",
+      "story_summary": "[LOT 2][PCB-210] CMS - Create CGV Content Page from Institutional Site",
+      "labels": [],
+      "pending_by_jql": false,
+      "automation": "",
+      "automation_tc_id": "",
+      "automation_OOS_reason": "",
+      "automation_status": ""
+    }
+  ]
+}

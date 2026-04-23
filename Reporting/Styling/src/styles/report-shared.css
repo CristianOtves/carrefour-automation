@@ -1,0 +1,26 @@
+:root {
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --border: #f3f4f6;
+    --text: #1f2937;
+    --text-muted: #6b7280;
+    --text-light: #9ca3af;
+    --pass: #34d399;
+    --fail: #fb7185;
+    --abort: #6b7280;
+    --todo: #fbbf24;
+    --shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+}
+
+.report-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+}
+
+.report-section-title {
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--text);
+}

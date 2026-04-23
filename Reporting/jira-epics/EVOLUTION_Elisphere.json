@@ -1,0 +1,40 @@
+{
+  "[EVOLUTION] Elisphere": [
+    {
+      "epic_key": "CRFRM-144",
+      "story_id": "CRFRM-281",
+      "story_status": "Closed",
+      "story_summary": "[EVOLUTION] Elisphere project - Support & Maintenance",
+      "labels": [],
+      "pending_by_jql": false,
+      "automation": "",
+      "automation_tc_id": "",
+      "automation_OOS_reason": "",
+      "automation_status": ""
+    },
+    {
+      "epic_key": "CRFRM-144",
+      "story_id": "CRFRM-145",
+      "story_status": "Closed",
+      "story_summary": "[EVOLUTION] Elisphere project - Implementation",
+      "labels": [],
+      "pending_by_jql": false,
+      "automation": "",
+      "automation_tc_id": "",
+      "automation_OOS_reason": "",
+      "automation_status": ""
+    },
+    {
+      "epic_key": "CRFRM-144",
+      "story_id": "CRFRM-35",
+      "story_status": "Closed",
+      "story_summary": "[EVOLUTION] Elisphere project - Estimates and pre-start activities",
+      "labels": [],
+      "pending_by_jql": false,
+      "automation": "",
+      "automation_tc_id": "",
+      "automation_OOS_reason": "",
+      "automation_status": ""
+    }
+  ]
+}

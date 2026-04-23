@@ -1,0 +1,136 @@
+{
+  "[LOT 2] Support tickets - CARE": [
+    {
+      "epic_key": "CRFRM-353",
+      "story_id": "CRFRM-473",
+      "story_status": "Closed",
+      "story_summary": "[LOT 2][CARE 89642472] Problème de commande non visible sur Salesforce",
+      "labels": [],
+      "pending_by_jql": false,
+      "automation": "",
+      "automation_tc_id": "",
+      "automation_OOS_reason": "",
+      "automation_status": ""
+    },
+    {
+      "epic_key": "CRFRM-353",
+      "story_id": "CRFRM-471",
+      "story_status": "Closed",
+      "story_summary": "[LOT 2][CARE 89091954] Julie Eude from Vendôme store appears in Orléans public group unexpectedly",
+      "labels": [],
+      "pending_by_jql": false,
+      "automation": "",
+      "automation_tc_id": "",
+      "automation_OOS_reason": "",
+      "automation_status": ""
+    },
+    {
+      "epic_key": "CRFRM-353",
+      "story_id": "CRFRM-470",
+      "story_status": "Closed",
+      "story_summary": "[LOT 2][CARE 89086048] Error when submitting a request via Contactez votre magasin – Store Voiron (PROD)",
+      "labels": [],
+      "pending_by_jql": false,
+      "automation": "",
+      "automation_tc_id": "",
+      "automation_OOS_reason": "",
+      "automation_status": ""
+    },
+    {
+      "epic_key": "CRFRM-353",
+      "story_id": "CRFRM-461",
+      "story_status": "Closed",
+      "story_summary": "[LOT 2][CARE 88443021] Delivery address change does not update geographic establishment to nearest store",
+      "labels": [],
+      "pending_by_jql": false,
+      "automation": "",
+      "automation_tc_id": "",
+      "automation_OOS_reason": "",
+      "automation_status": ""
+    },
+    {
+      "epic_key": "CRFRM-353",
+      "story_id": "CRFRM-453",
+      "story_status": "Closed",
+      "story_summary": "[LOT 2][CARE 88374649] Self-registration blocked for Pontarlier store – incorrect “Change Country” prompt",
+      "labels": [],
+      "pending_by_jql": false,
+      "automation": "",
+      "automation_tc_id": "",
+      "automation_OOS_reason": "",
+      "automation_status": ""
+    },
+    {
+      "epic_key": "CRFRM-353",
+      "story_id": "CRFRM-452",
+      "story_status": "Closed",
+      "story_summary": "[LOT 2][CARE 88249484] Price and totals not updating in cart until page refresh",
+      "labels": [],
+      "pending_by_jql": false,
+      "automation": "",
+      "automation_tc_id": "",
+      "automation_OOS_reason": "",
+      "automation_status": ""
+    },
+    {
+      "epic_key": "CRFRM-353",
+      "story_id": "CRFRM-442",
+      "story_status": "Closed",
+      "story_summary": "[LOT 2][CARE 86446425] Impossible de supprimer les créneaux de livraison",
+      "labels": [],
+      "pending_by_jql": false,
+      "automation": "",
+      "automation_tc_id": "",
+      "automation_OOS_reason": "",
+      "automation_status": ""
+    },
+    {
+      "epic_key": "CRFRM-353",
+      "story_id": "CRFRM-391",
+      "story_status": "Closed",
+      "story_summary": "[LOT 2][CARE 86400924] Creation de code client",
+      "labels": [],
+      "pending_by_jql": false,
+      "automation": "",
+      "automation_tc_id": "",
+      "automation_OOS_reason": "",
+      "automation_status": ""
+    },
+    {
+      "epic_key": "CRFRM-353",
+      "story_id": "CRFRM-385",
+      "story_status": "Closed",
+      "story_summary": "[LOT 2][CARE 80426425] Refus de compte client",
+      "labels": [],
+      "pending_by_jql": false,
+      "automation": "",
+      "automation_tc_id": "",
+      "automation_OOS_reason": "",
+      "automation_status": ""
+    },
+    {
+      "epic_key": "CRFRM-353",
+      "story_id": "CRFRM-375",
+      "story_status": "Closed",
+      "story_summary": "[LOT 2][CARE 79156523] Liste achat client / Wishlist can't be displayed",
+      "labels": [],
+      "pending_by_jql": false,
+      "automation": "",
+      "automation_tc_id": "",
+      "automation_OOS_reason": "",
+      "automation_status": ""
+    },
+    {
+      "epic_key": "CRFRM-353",
+      "story_id": "CRFRM-286",
+      "story_status": "Closed",
+      "story_summary": "[LOT 2][CARE 76704247] Pas d actualisation depuis le 4 mars sur l'ecran d'accueil commande Salesforce",
+      "labels": [],
+      "pending_by_jql": false,
+      "automation": "",
+      "automation_tc_id": "",
+      "automation_OOS_reason": "",
+      "automation_status": ""
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "runId": "2026-04-23T20:02:56.171Z",
+  "thresholdMs": 1000,
+  "entries": [
+    {
+      "timestamp": "2026-04-23T20:02:57.277Z",
+      "method": "POST",
+      "url": "https://drmartens--qa.sandbox.my.salesforce.com/services/Soap/u/64.0",
+      "elapsedMs": 425,
+      "thresholdMs": 1000,
+      "exceeded": false
+    },
+    {
+      "timestamp": "2026-04-23T20:03:00.894Z",
+      "method": "POST",
+      "url": "https://drmartens--qa.sandbox.my.salesforce.com/services/Soap/u/64.0",
+      "elapsedMs": 173,
+      "thresholdMs": 1000,
+      "exceeded": false
+    },
+    {
+      "timestamp": "2026-04-23T20:03:01.026Z",
+      "method": "GET",
+      "url": "/services/data/v66.0/query?q=SELECT%20Id%2C%20DeveloperName%2C%20Name%2C%20Format%20FROM%20Report%20WHERE%20DeveloperName%20%3D%20'OSF_Case_Volume_Contact_Driver'%20LIMIT%201",
+      "elapsedMs": 124,
+      "thresholdMs": 1000,
+      "exceeded": false
+    },
+    {
+      "timestamp": "2026-04-23T20:03:01.805Z",
+      "method": "GET",
+      "url": "/services/data/v66.0/analytics/reports/00Oba0000032A3DEAU/describe",
+      "elapsedMs": 778,
+      "thresholdMs": 1000,
+      "exceeded": false
+    },
+    {
+      "timestamp": "2026-04-23T20:03:02.286Z",
+      "method": "GET",
+      "url": "/services/data/v66.0/analytics/reports/00Oba0000032A3DEAU?includeDetails=true",
+      "elapsedMs": 477,
+      "thresholdMs": 1000,
+      "exceeded": false
+    }
+  ]
+}

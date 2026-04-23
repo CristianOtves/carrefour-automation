@@ -1,0 +1,493 @@
+import { expect, type Locator, type Page } from '@playwright/test';
+import { clickLoginAsCurrentUserRecord, waitForLoginAsSession } from './sf-login-as.util';
+import {
+  clickAndMaybeCapturePopup,
+  openMagasinsTab,
+  switchToAllListView,
+  waitForLightningShellReady,
+} from './sf-contact-request-verification.util';
+import { closeAppLauncherIfOpen, gotoWithAbortRecovery } from './sf-registration-verification.util';
+import { escapeRegex } from './random.util';
+import { normalizeInline } from './text.util';
+
+export type RestrictiveBuyerActivationInput = {
+  storeName: string;
+  accountRecordUrl: string;
+};
+
+export type RestrictiveStoreUserAccountSessionResult = {
+  employeeName: string;
+  sfPage: Page;
+  restrictifCreationClientScreenshot: Buffer;
+};
+
+export type RestrictiveBuyerActivationResult = RestrictiveStoreUserAccountSessionResult & {
+  beforeActivationScreenshot: Buffer;
+};
+
+export type RestrictiveRejectionResult = RestrictiveStoreUserAccountSessionResult & {
+  beforeRejectScreenshot: Buffer;
+  afterRejectSaveScreenshot: Buffer;
+  afterRejectScreenshot: Buffer;
+};
+
+// Opens account context as the single store employee flagged to receive delivery emails.
+export async function openAccountAsStoreDeliveryUser(
+  page: Page,
+  input: RestrictiveBuyerActivationInput
+): Promise<RestrictiveStoreUserAccountSessionResult> {
+  await openMagasinsTab(page);
+  await switchToAllListView(page);
+  await openStoreByName(page, input.storeName);
+  const { employeeName, restrictifCreationClientScreenshot } = await openRelatedEmployeeWithDeliveryEmailsEnabled(page);
+
+  let sfPage = await clickAndMaybeCapturePopup(page, async () => {
+    await page.getByRole('button', { name: /User Detail/i }).first().click();
+  });
+  sfPage = await clickLoginAsCurrentUserRecord(sfPage);
+  sfPage = await waitForLoginAsSession(sfPage, 60000);
+  await waitForLightningShellReady(sfPage);
+
+  await assertLoggedInAs(sfPage, employeeName);
+  await gotoWithAbortRecovery(sfPage, input.accountRecordUrl);
+  await closeAppLauncherIfOpen(sfPage);
+
+  return { employeeName, sfPage, restrictifCreationClientScreenshot };
+}
+
+// Runs restrictive flow and captures pre-activation screenshot before clicking buyer activation.
+export async function activateBuyerAsStoreDeliveryUser(
+  page: Page,
+  input: RestrictiveBuyerActivationInput
+): Promise<RestrictiveBuyerActivationResult> {
+  const session = await openAccountAsStoreDeliveryUser(page, input);
+  const activateBuyer = session.sfPage.getByRole('button', { name: /Activer en tant qu['’]acheteur/i }).first();
+  await expect(activateBuyer).toBeVisible({ timeout: 30000 });
+
+  const beforeActivationScreenshot = await session.sfPage.screenshot({ fullPage: true });
+  await activateBuyer.click();
+  await waitForBuyerActivationMessageAndContinue(session.sfPage);
+
+  return { ...session, beforeActivationScreenshot };
+}
+
+// Runs restrictive flow, saves "Demande refusée", then captures both immediate and top-section screenshots.
+export async function rejectAccountAsStoreDeliveryUser(
+  page: Page,
+  input: RestrictiveBuyerActivationInput
+): Promise<RestrictiveRejectionResult> {
+  const session = await openAccountAsStoreDeliveryUser(page, input);
+  await prepareAccountHeaderScreenshot(session.sfPage);
+  await session.sfPage.evaluate(() => window.scrollTo(0, 0));
+  const beforeRejectScreenshot = await session.sfPage.screenshot();
+
+  const afterRejectSaveScreenshot = await setDemandeRefuseeAndSave(session.sfPage);
+
+  await prepareAccountHeaderScreenshot(session.sfPage);
+  await session.sfPage.evaluate(() => window.scrollTo(0, 0));
+  const afterRejectScreenshot = await session.sfPage.screenshot();
+
+  return { ...session, beforeRejectScreenshot, afterRejectSaveScreenshot, afterRejectScreenshot };
+}
+
+// Opens store record from Magasins list using exact store-name match.
+export async function openStoreByName(page: Page, storeName: string): Promise<void> {
+  const listSearch = page.getByRole('searchbox', { name: /Search this list|Rechercher dans cette liste/i }).first();
+  await expect(listSearch).toBeVisible({ timeout: 20000 });
+  await listSearch.fill(storeName);
+  await listSearch.press('Enter');
+
+  const storeLink = page.getByRole('link', { name: new RegExp(`^${escapeRegex(storeName)}$`, 'i') }).first();
+  await expect(storeLink).toBeVisible({ timeout: 30000 });
+  await storeLink.click();
+  await waitForUrlIfPossible(page, /\/lightning\/r\/Magasin__c\//i, 30000, 'openStoreByName');
+}
+
+// Opens the unique employee row where "Recevoir emails de livraison" is checked.
+export async function openRelatedEmployeeWithDeliveryEmailsEnabled(
+  page: Page
+): Promise<{ employeeName: string; restrictifCreationClientScreenshot: Buffer }> {
+  const restrictifCreationClientScreenshot = await assertRestrictifCreationClientChecked(page);
+  await ensureRelatedTabActive(page);
+  const contactsGrid = await waitForRelatedContactsGrid(page);
+
+  const deliveryColumnIndex = await getColumnIndexByHeader(contactsGrid, /Recevoir emails de livraison/i);
+  const employeeColumnIndex = await getColumnIndexByHeader(contactsGrid, /Employ/i);
+
+  const rows = contactsGrid.locator('[role="row"], tr');
+  const rowCount = await rows.count();
+  const matchingRows: { row: Locator; employeeName: string }[] = [];
+
+  for (let i = 0; i < rowCount; i++) {
+    const row = rows.nth(i);
+    const cells = row.locator('[role="gridcell"], [role="rowheader"], td, th');
+    const cellCount = await cells.count().catch(() => 0);
+    if (cellCount <= Math.max(deliveryColumnIndex, employeeColumnIndex)) continue;
+
+    const deliveryCell = cells.nth(deliveryColumnIndex);
+    const deliveryChecked = await isDeliveryEmailChecked(deliveryCell);
+    if (!deliveryChecked) continue;
+
+    const employeeCell = cells.nth(employeeColumnIndex);
+    const employeeLink = employeeCell.getByRole('link').first();
+    if (!(await employeeLink.isVisible().catch(() => false))) continue;
+
+    const employeeName = normalizeInline((await employeeLink.innerText().catch(() => '')).trim());
+    if (!employeeName) continue;
+
+    matchingRows.push({ row, employeeName });
+  }
+
+  if (matchingRows.length !== 1) {
+    throw new Error(
+      `Expected exactly 1 related contact with "Recevoir emails de livraison" checked, but found ${matchingRows.length}.`
+    );
+  }
+
+  const employeeName = matchingRows[0].employeeName;
+  await matchingRows[0]
+    .row
+    .locator('[role="gridcell"], [role="rowheader"], td, th')
+    .nth(employeeColumnIndex)
+    .getByRole('link')
+    .first()
+    .click();
+
+  await waitForUrlIfPossible(page, /\/lightning\/r\/User\//i, 30000, 'openRelatedEmployeeWithDeliveryEmailsEnabled');
+  return { employeeName, restrictifCreationClientScreenshot };
+}
+
+// Scrolls on Magasin details page and asserts "Restrictif - Création client" is checked before opening Related tab.
+async function assertRestrictifCreationClientChecked(page: Page): Promise<Buffer> {
+  const fieldLabel = /Restrictif\s*-\s*Cr(?:\u00e9|e)ation client/i;
+  const labelText = page.getByText(fieldLabel).first();
+
+  await expect
+    .poll(
+      async () => {
+        if (await labelText.isVisible().catch(() => false)) return true;
+        await page.mouse.wheel(0, 900);
+        return false;
+      },
+      {
+        timeout: 30000,
+        intervals: [250, 500, 1000, 2000],
+        message: 'Waiting for "Restrictif - Création client" field to be visible on Magasin details page.',
+      }
+    )
+    .toBeTruthy();
+
+  await labelText.scrollIntoViewIfNeeded().catch(() => undefined);
+
+  await expect
+    .poll(
+      async () => {
+        const labeledInput = page.getByLabel(fieldLabel).first();
+        if (await labeledInput.isVisible().catch(() => false)) {
+          if (await labeledInput.isChecked().catch(() => false)) return true;
+        }
+
+        const namedCheckbox = page.getByRole('checkbox', { name: fieldLabel }).first();
+        if (await namedCheckbox.isVisible().catch(() => false)) {
+          const ariaChecked = (await namedCheckbox.getAttribute('aria-checked'))?.toLowerCase();
+          if (ariaChecked === 'true') return true;
+        }
+
+        const fieldListItem = page
+          .locator('[role="listitem"], li, .slds-form-element, .slds-item')
+          .filter({ has: page.getByText(fieldLabel) })
+          .first();
+        if (await fieldListItem.isVisible().catch(() => false)) {
+          const text = normalizeInline((await fieldListItem.innerText().catch(() => '')).trim());
+          if (/(^|\W)(true|vrai|oui|checked|coch[ée])(\W|$)/i.test(text)) return true;
+
+          const inputInsideField = fieldListItem.locator('input[type="checkbox"]').first();
+          if (await inputInsideField.isVisible().catch(() => false)) {
+            if (await inputInsideField.isChecked().catch(() => false)) return true;
+          }
+
+          const roleCheckboxInsideField = fieldListItem.locator('[role="checkbox"]').first();
+          if (await roleCheckboxInsideField.isVisible().catch(() => false)) {
+            const ariaChecked = (await roleCheckboxInsideField.getAttribute('aria-checked'))?.toLowerCase();
+            if (ariaChecked === 'true') return true;
+          }
+        }
+
+        return false;
+      },
+      {
+        timeout: 30000,
+        intervals: [250, 500, 1000, 2000],
+        message: 'Expected "Restrictif - Création client" to be checked before opening the Related tab.',
+      }
+    )
+    .toBeTruthy();
+
+  const fieldContainer = page
+    .locator('[role="listitem"], li, .slds-form-element, .slds-item, .slds-form-element__control')
+    .filter({ has: page.getByText(fieldLabel) })
+    .first();
+  await fieldContainer.scrollIntoViewIfNeeded().catch(() => undefined);
+  await page.waitForTimeout(300);
+  const checkboxEvidenceScreenshot = await fieldContainer.screenshot().catch(async () => page.screenshot({ fullPage: true }));
+  return checkboxEvidenceScreenshot;
+}
+
+// Ensures Related tab is active before reading related lists.
+async function ensureRelatedTabActive(page: Page): Promise<void> {
+  const relatedTab = page.getByRole('tab', { name: /Related|Associ/i }).first();
+  await expect(relatedTab).toBeVisible({ timeout: 30000 });
+  await relatedTab.scrollIntoViewIfNeeded();
+
+  await expect
+    .poll(
+      async () => {
+        if ((await relatedTab.getAttribute('aria-selected')) === 'true') return true;
+        await relatedTab.click();
+        if ((await relatedTab.getAttribute('aria-selected')) === 'true') return true;
+
+        try {
+          await relatedTab.press('Enter');
+        } catch (error) {
+          console.warn(`ensureRelatedTabActive: Enter fallback failed. Cause: ${String(error)}`);
+        }
+        return (await relatedTab.getAttribute('aria-selected')) === 'true';
+      },
+      {
+        timeout: 30000,
+        intervals: [250, 500, 1000, 2000],
+        message: 'Waiting for the Magasin "Related" tab to become active.',
+      }
+    )
+    .toBeTruthy();
+}
+
+// Waits for Contacts magasin related grid content to render after tab switch.
+async function waitForRelatedContactsGrid(page: Page): Promise<Locator> {
+  const contactsArticle = page.getByRole('article', { name: /Contacts magasin/i }).first();
+  const relatedGrid = contactsArticle.locator('[role="grid"]').first();
+  const deliveryHeader = contactsArticle.getByText(/Recevoir emails de livraison/i).first();
+  const employeeHeader = contactsArticle.getByText(/Employ/i).first();
+
+  await expect
+    .poll(
+      async () => {
+        if (await relatedGrid.isVisible().catch(() => false)) return true;
+        if (await deliveryHeader.isVisible().catch(() => false)) return true;
+        if (await employeeHeader.isVisible().catch(() => false)) return true;
+        return false;
+      },
+      {
+        timeout: 30000,
+        intervals: [250, 500, 1000, 2000],
+        message: 'Waiting for Related contacts content (table/headers) to render.',
+      }
+    )
+    .toBeTruthy();
+
+  return relatedGrid;
+}
+
+// Resolves grid column index by matching normalized header text.
+async function getColumnIndexByHeader(grid: Locator, headerPattern: RegExp): Promise<number> {
+  const headers = grid.locator('[role="columnheader"], th');
+  const count = await headers.count().catch(() => 0);
+
+  for (let i = 0; i < count; i++) {
+    const text = normalizeInline((await headers.nth(i).innerText().catch(() => '')).trim());
+    if (headerPattern.test(text)) return i;
+  }
+
+  throw new Error(`Unable to locate column header matching ${headerPattern}.`);
+}
+
+// Detects checked delivery-email flag from checkbox controls or localized boolean text.
+async function isDeliveryEmailChecked(cell: Locator): Promise<boolean> {
+  const checkboxInput = cell.locator('input[type="checkbox"]').first();
+  if (await checkboxInput.isVisible().catch(() => false)) {
+    if (await checkboxInput.isChecked().catch(() => false)) return true;
+  }
+
+  const roleCheckbox = cell.locator('[role="checkbox"]').first();
+  if (await roleCheckbox.isVisible().catch(() => false)) {
+    const ariaChecked = await roleCheckbox.getAttribute('aria-checked');
+    if ((ariaChecked ?? '').toLowerCase() === 'true') return true;
+  }
+
+  const cellText = normalizeInline((await cell.innerText().catch(() => '')).trim());
+  return /(^|\W)(true|vrai|oui)(\W|$)/i.test(cellText);
+}
+
+// Asserts shell banner indicates delegated login-as identity.
+async function assertLoggedInAs(page: Page, employeeName: string): Promise<void> {
+  const loggedInAsBanner = page
+    .getByText(
+      new RegExp(
+        `Connect.*en tant que\\s+${escapeRegex(employeeName)}|Logged in as\\s+${escapeRegex(employeeName)}`,
+        'i'
+      )
+    )
+    .first();
+  await expect(loggedInAsBanner).toBeVisible({ timeout: 30000 });
+}
+
+// Waits for activation success in modal and advances with "Suivant".
+async function waitForBuyerActivationMessageAndContinue(page: Page): Promise<void> {
+  const activationDialog = page.getByRole('dialog', { name: /Activer en tant qu['’]acheteur/i }).first();
+  await expect(activationDialog).toBeVisible({ timeout: 30000 });
+
+  const successMessage = activationDialog
+    .getByText(/Le\(s\)\s*compte\(s\)\s*s[ée]lectionn[ée]\(s\)\s*ont\s*[ée]t[ée]\s*activ[ée]\(s\)\.?/i)
+    .first();
+
+  await expect
+    .poll(
+      async () => {
+        if (await successMessage.isVisible().catch(() => false)) return true;
+        const nextVisible = await activationDialog
+          .getByRole('button', { name: /^Suivant$/i })
+          .first()
+          .isVisible()
+          .catch(() => false);
+        return nextVisible;
+      },
+      {
+        timeout: 60000,
+        intervals: [250, 500, 1000, 2000],
+        message: 'Waiting for buyer-activation success state in activation dialog.',
+      }
+    )
+    .toBeTruthy();
+
+  const nextButton = activationDialog.getByRole('button', { name: /^Suivant$/i }).first();
+  await expect(nextButton).toBeVisible({ timeout: 30000 });
+  await nextButton.click();
+}
+
+// Scrolls to top and waits for header markers so screenshots include status/customer fields.
+async function prepareAccountHeaderScreenshot(page: Page): Promise<void> {
+  await waitForUrlIfPossible(page, /\/lightning\/r\/(?:Account|001)\//i, 60000, 'prepareAccountHeaderScreenshot');
+
+  const heading = page.getByRole('heading', { name: /Compte|Account/i }).first();
+  const statusFieldLabel = page.getByText(/Statut fiche client/i).first();
+  const customerFieldLabel = page.getByText(/Num(?:\u00e9|e)ro Client/i).first();
+  const buyerAction = page
+    .getByRole('button', { name: /Activer en tant qu['’]acheteur|Désactiver en tant qu['’]acheteur/i })
+    .first();
+
+  await expect(heading).toBeVisible({ timeout: 30000 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+
+  await expect
+    .poll(
+      async () => {
+        if (await statusFieldLabel.isVisible().catch(() => false)) return true;
+        if (await customerFieldLabel.isVisible().catch(() => false)) return true;
+        if (await buyerAction.isVisible().catch(() => false)) return true;
+        return false;
+      },
+      {
+        timeout: 30000,
+        intervals: [250, 500, 1000, 2000],
+        message: 'Waiting for account top section markers before screenshot.',
+      }
+    )
+    .toBeTruthy();
+
+  await page.waitForTimeout(2500);
+}
+
+// Checks "Demande refusée", saves changes, waits for persisted True state, then captures screenshot.
+async function setDemandeRefuseeAndSave(page: Page): Promise<Buffer> {
+  const editDemandeRefusee = page
+    .getByRole('button', {
+      name: /Modifier Demande refusée|Modifier Demande refusee|Edit Demande refusée|Edit Demande refusee/i,
+    })
+    .first();
+  await expect(editDemandeRefusee).toBeVisible({ timeout: 30000 });
+  await editDemandeRefusee.click();
+
+  const demandeCheckbox = page.getByLabel(/Demande refusée|Demande refusee/i).first();
+  if (await demandeCheckbox.isVisible().catch(() => false)) {
+    await checkFieldWithFallback(demandeCheckbox);
+  } else {
+    const roleCheckbox = page.getByRole('checkbox', { name: /Demande refusée|Demande refusee/i }).first();
+    await expect(roleCheckbox).toBeVisible({ timeout: 20000 });
+    const current = (await roleCheckbox.getAttribute('aria-checked'))?.toLowerCase() === 'true';
+    if (!current) {
+      await roleCheckbox.click();
+    }
+  }
+
+  const saveButton = page
+    .getByRole('button', { name: /^Enregistrer$|^Save$/i })
+    .filter({ hasNotText: /Annuler|Cancel/i })
+    .first();
+  await expect(saveButton).toBeVisible({ timeout: 30000 });
+  await saveButton.click();
+
+  const confirmYes = page.getByRole('button', { name: /^Oui$|^Yes$/i }).first();
+  if (await confirmYes.isVisible().catch(() => false)) {
+    await confirmYes.click();
+  }
+
+  await expect
+    .poll(
+      async () => {
+        const successToast = page.getByText(/enregistr|saved|mis à jour|mis a jour|updated/i).first();
+        if (await successToast.isVisible().catch(() => false)) return true;
+        const refusedValue = page.getByText(/Demande refusée|Demande refusee/i).first();
+        return refusedValue.isVisible().catch(() => false);
+      },
+      {
+        timeout: 30000,
+        intervals: [250, 500, 1000, 2000],
+        message: 'Waiting for reject save confirmation.',
+      }
+    )
+    .toBeTruthy();
+
+  const refusedListItem = page
+    .locator('[role="listitem"], li')
+    .filter({ has: page.getByText(/Demande refusée|Demande refusee/i) })
+    .first();
+  await expect
+    .poll(
+      async () => {
+        const text = normalizeInline((await refusedListItem.innerText().catch(() => '')).trim());
+        return /(^|\W)true(\W|$)/i.test(text);
+      },
+      {
+        timeout: 30000,
+        intervals: [250, 500, 1000, 2000],
+        message: 'Waiting for "Demande refusée" field to show True after save.',
+      }
+    )
+    .toBeTruthy();
+
+  await refusedListItem.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(2000);
+  return page.screenshot();
+}
+
+// Uses native check first, then click fallback only when checkbox is still unchecked.
+async function checkFieldWithFallback(checkbox: Locator): Promise<void> {
+  await checkbox.check().catch(async (error) => {
+    const alreadyChecked = await checkbox.isChecked().catch(() => false);
+    if (!alreadyChecked) {
+      console.warn(`checkFieldWithFallback: check() failed, clicking fallback. Cause: ${String(error)}`);
+      await checkbox.click();
+    }
+  });
+}
+
+// Waits for URL pattern when possible and logs a warning instead of silently swallowing navigation races.
+async function waitForUrlIfPossible(page: Page, pattern: RegExp, timeout: number, context: string): Promise<void> {
+  try {
+    await page.waitForURL(pattern, { timeout });
+  } catch (error) {
+    if (!pattern.test(page.url())) {
+      console.warn(`${context}: waitForURL did not match "${String(pattern)}". Current URL: ${page.url()}. Cause: ${String(error)}`);
+    }
+  }
+}
