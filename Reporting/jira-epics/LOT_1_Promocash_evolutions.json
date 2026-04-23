@@ -1,0 +1,40 @@
+{
+  "[LOT 1] Promocash evolutions": [
+    {
+      "epic_key": "CRFRM-36",
+      "story_id": "CRFRM-114",
+      "story_status": "Closed",
+      "story_summary": "[CRF-42] [US] PMC - Invoicing Démarrage",
+      "labels": [],
+      "pending_by_jql": false,
+      "automation": "",
+      "automation_tc_id": "",
+      "automation_OOS_reason": "",
+      "automation_status": ""
+    },
+    {
+      "epic_key": "CRFRM-36",
+      "story_id": "CRFRM-58",
+      "story_status": "Closed",
+      "story_summary": "[EVOLUTION][CRF-27] Modification Client synchronization with Aquilon",
+      "labels": [],
+      "pending_by_jql": false,
+      "automation": "",
+      "automation_tc_id": "",
+      "automation_OOS_reason": "",
+      "automation_status": ""
+    },
+    {
+      "epic_key": "CRFRM-36",
+      "story_id": "CRFRM-34",
+      "story_status": "Closed",
+      "story_summary": "EVOLUTION - WhatsApp implementation on Marketing Cloud Engagement",
+      "labels": [],
+      "pending_by_jql": false,
+      "automation": "",
+      "automation_tc_id": "",
+      "automation_OOS_reason": "",
+      "automation_status": ""
+    }
+  ]
+}
