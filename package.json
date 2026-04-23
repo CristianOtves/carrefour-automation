@@ -12,7 +12,8 @@
     "test:sf:verify:nodeps": "npx playwright test tests/e2e/registration-to-sf-e2e.spec.ts --project=chromium --workers=1",
     "test:sf:password-reset": "npx playwright test tests/e2e/salesforce-password-reset.spec.ts --project=chromium --workers=1",
     "test:sf:password-reset:bo": "npx playwright test tests/e2e/salesforce-password-reset-from-bo.spec.ts --project=chromium --workers=1",
-    "report:open": "npx playwright show-report playwright-report"
+    "report:open": "npx playwright show-report playwright-report",
+    "report:generate": "node Reporting/scripts/generate-html-report.js"
   },
   "keywords": [],
   "author": "",

@@ -1,0 +1,176 @@
+{
+  "generatedAt": "2026-04-23T22:21:05.994Z",
+  "runId": "run-1776982556404",
+  "epics": [
+    {
+      "epic": "auth.setup.ts",
+      "specs": [
+        {
+          "specFile": "auth.setup.ts",
+          "tests": [
+            {
+              "testName": "authenticate Salesforce user and save storage state",
+              "latest": {
+                "status": "FAIL",
+                "failureReason": "Error: Missing Salesforce auth env vars. Required: SF_HOME_URL.",
+                "failedStep": "Missing Salesforce auth env vars. Required: SF_HOME_URL.",
+                "updatedAt": "2026-04-23T22:21:05.994Z",
+                "runId": "run-1776982556404",
+                "durationMs": 1032
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "epic": "e2e",
+      "specs": [
+        {
+          "specFile": "contact-a-store.spec.ts",
+          "tests": [
+            {
+              "testName": "Contact a store",
+              "latest": {
+                "status": "FAIL",
+                "failureReason": "Error: Missing SF_HOME_URL in environment.",
+                "failedStep": "Given Salesforce home URL is configured",
+                "updatedAt": "2026-04-23T22:21:05.994Z",
+                "runId": "run-1776982556404",
+                "durationMs": 15280
+              }
+            }
+          ]
+        },
+        {
+          "specFile": "registration-non-restrictive-account-contact-update.spec.ts",
+          "tests": [
+            {
+              "testName": "E2E non-restrictive registration followed by account and contact updates",
+              "latest": {
+                "status": "FAIL",
+                "failureReason": "Error: Missing SF_HOME_URL in environment.",
+                "failedStep": "Wait for selector getByRole('button', { name: /Accepter les cookies/i }).first()",
+                "updatedAt": "2026-04-23T22:21:05.994Z",
+                "runId": "run-1776982556404",
+                "durationMs": 47463
+              }
+            }
+          ]
+        },
+        {
+          "specFile": "registration-non-restrictive-address-update.spec.ts",
+          "tests": [
+            {
+              "testName": "E2E non-restrictive registration followed by Salesforce address type checks",
+              "latest": {
+                "status": "FAIL",
+                "failureReason": "Error: Missing SF_HOME_URL in environment.",
+                "failedStep": "Wait for selector getByRole('button', { name: /Accepter les cookies/i }).first()",
+                "updatedAt": "2026-04-23T22:21:05.994Z",
+                "runId": "run-1776982556404",
+                "durationMs": 47916
+              }
+            }
+          ]
+        },
+        {
+          "specFile": "registration-non-restrictive-to-sf-e2e.spec.ts",
+          "tests": [
+            {
+              "testName": "E2E non-restrictive registration to Salesforce verification",
+              "latest": {
+                "status": "FAIL",
+                "failureReason": "Error: Missing SF_HOME_URL in environment.",
+                "failedStep": "Wait for selector getByRole('button', { name: /Accepter les cookies/i }).first()",
+                "updatedAt": "2026-04-23T22:21:05.994Z",
+                "runId": "run-1776982556404",
+                "durationMs": 47111
+              }
+            }
+          ]
+        },
+        {
+          "specFile": "registration-restrictive-to-sf-accept.spec.ts",
+          "tests": [
+            {
+              "testName": "E2E restrictive registration to Salesforce accept verification",
+              "latest": {
+                "status": "FAIL",
+                "failureReason": "Error: Missing SF_HOME_URL in environment.",
+                "failedStep": "Wait for selector getByRole('button', { name: /Accepter les cookies/i }).first()",
+                "updatedAt": "2026-04-23T22:21:05.994Z",
+                "runId": "run-1776982556404",
+                "durationMs": 41515
+              }
+            }
+          ]
+        },
+        {
+          "specFile": "registration-restrictive-to-sf-reject.spec.ts",
+          "tests": [
+            {
+              "testName": "E2E restrictive registration to Salesforce reject verification",
+              "latest": {
+                "status": "FAIL",
+                "failureReason": "Error: Missing SF_HOME_URL in environment.",
+                "failedStep": "Wait for selector getByRole('button', { name: /Accepter les cookies/i }).first()",
+                "updatedAt": "2026-04-23T22:21:05.994Z",
+                "runId": "run-1776982556404",
+                "durationMs": 41350
+              }
+            }
+          ]
+        },
+        {
+          "specFile": "registration-to-sf-e2e.spec.ts",
+          "tests": [
+            {
+              "testName": "E2E registration to Salesforce verification",
+              "latest": {
+                "status": "FAIL",
+                "failureReason": "Error: Missing SF_HOME_URL in environment.",
+                "failedStep": "Wait for selector getByRole('button', { name: /Accepter les cookies/i }).first()",
+                "updatedAt": "2026-04-23T22:21:05.994Z",
+                "runId": "run-1776982556404",
+                "durationMs": 47170
+              }
+            }
+          ]
+        },
+        {
+          "specFile": "salesforce-password-reset-from-bo.spec.ts",
+          "tests": [
+            {
+              "testName": "reset password from BO contact flow and validate front + connected mode",
+              "latest": {
+                "status": "FAIL",
+                "failureReason": "Error: Missing SF_HOME_URL in environment.",
+                "failedStep": "Missing SF_HOME_URL in environment.",
+                "updatedAt": "2026-04-23T22:21:05.994Z",
+                "runId": "run-1776982556404",
+                "durationMs": 462
+              }
+            }
+          ]
+        },
+        {
+          "specFile": "salesforce-password-reset.spec.ts",
+          "tests": [
+            {
+              "testName": "reset Salesforce password from mailbox email link",
+              "latest": {
+                "status": "FAIL",
+                "failureReason": "Error: Missing required env var: SF_LOGIN_URL",
+                "failedStep": "Missing required env var: SF_LOGIN_URL",
+                "updatedAt": "2026-04-23T22:21:05.994Z",
+                "runId": "run-1776982556404",
+                "durationMs": 460
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

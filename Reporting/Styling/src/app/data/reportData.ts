@@ -1,15 +1,15 @@
 export const reportMeta = {
         title: "Carrefour Automation Report",
   project: "CRFRM",
-  generatedAt: new Date("2026-04-23T21:17:34.478Z"),
+  generatedAt: new Date("2026-04-23T22:21:34.454Z"),
   version: "dynamic",
 };
 
 export const coverageTrendSeries = {
   "weekly": [
     {
-      "label": "23/04",
-      "week": "23/04",
+      "label": "24/04",
+      "week": "24/04",
       "coverage": 0,
       "order": 0
     }
@@ -26,8 +26,8 @@ export const coverageTrendSeries = {
 
 export const coverageTrend = [
   {
-    "label": "23/04",
-    "week": "23/04",
+    "label": "24/04",
+    "week": "24/04",
     "coverage": 0,
     "order": 0
   }
@@ -48,8 +48,8 @@ export const keyMetrics = {
   "testRuns": {
     "total": 469,
     "passed": 0,
-    "failed": 0,
-    "todo": 469,
+    "failed": 10,
+    "todo": 459,
     "aborted": 0
   },
   "pendingReview": 470,

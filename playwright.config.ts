@@ -61,6 +61,7 @@ export default defineConfig({
         title: 'PW-TestPilot Client Report',
       },
     ],
+    ['./Reporting/reporters/test-run-tracker-reporter.ts'],
   ],
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
