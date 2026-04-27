@@ -1,4 +1,5 @@
 import type { Page, TestInfo } from '@playwright/test';
+import { optionalOnTimeout } from './soft-failure.util';
 
 // Attaches URL and screenshot artifacts when setup/auth steps fail.
 export async function attachSetupDiagnostics(
@@ -22,7 +23,9 @@ export async function attachSetupDiagnostics(
   });
 
   if (!page.isClosed()) {
-    const screenshot = await page.screenshot({ fullPage: true }).catch(() => null);
+    const screenshot = await optionalOnTimeout(`Setup diagnostics screenshot capture failed for step "${step}"`, () =>
+      page.screenshot({ fullPage: true })
+    );
     if (screenshot) {
       await testInfo.attach(`setup-diagnostics-${step}.png`, {
         body: screenshot,

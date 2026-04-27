@@ -2,6 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { type VerificationRow } from './sf-registration-verification.util';
 import { escapeRegex } from './random.util';
 import { normalizeInline } from './text.util';
+import { warnOnFailure } from './soft-failure.util';
 
 export type AccountContactUpdateInput = {
   account: {
@@ -291,15 +292,11 @@ async function verifyPhoneFieldValueNearLabel(
 
 // Verifies a saved value rendered as plain text and records a verification row.
 async function verifyTextFieldContains(page: Page, expectedValue: string, fieldName: string, rows: VerificationRow[]): Promise<void> {
-  const textLocator = page.locator('lightning-formatted-text, span, p, div').filter({ hasText: expectedValue }).first();
-  const visible = await expect
-    .poll(async () => await textLocator.isVisible().catch(() => false), {
-      timeout: 20000,
-      intervals: [250, 500, 1000, 2000],
-      message: `Waiting for "${fieldName}" text value to persist after save.`,
-    })
-    .toBeTruthy()
-    .then(() => true);
+  const textLocator = page.getByText(new RegExp(escapeRegex(expectedValue), 'i')).first();
+  const visible = await expect(textLocator, `Waiting for "${fieldName}" text value to persist after save.`)
+    .toBeVisible({ timeout: 20000 })
+    .then(() => true)
+    .catch(() => false);
 
   rows.push({
     field: fieldName,
@@ -307,6 +304,10 @@ async function verifyTextFieldContains(page: Page, expectedValue: string, fieldN
     observed: visible ? expectedValue : 'Not visible',
     status: visible ? 'MATCH' : 'MISMATCH',
   });
+
+  if (!visible) {
+    throw new Error(`Field "${fieldName}" mismatch. Expected "${expectedValue}", observed "Not visible".`);
+  }
 }
 
 // Verifies contact header reflects updated first+last name.
@@ -320,14 +321,10 @@ async function verifyContactHeadingName(
   const heading = page.getByRole('heading', {
     name: new RegExp(`${escapeRegex(firstName)}.*${escapeRegex(lastName)}|${escapeRegex(lastName)}.*${escapeRegex(firstName)}`, 'i'),
   }).first();
-  const visible = await expect
-    .poll(async () => await heading.isVisible().catch(() => false), {
-      timeout: 20000,
-      intervals: [250, 500, 1000, 2000],
-      message: 'Waiting for updated contact heading name after save.',
-    })
-    .toBeTruthy()
-    .then(() => true);
+  const visible = await expect(heading, 'Waiting for updated contact heading name after save.')
+    .toBeVisible({ timeout: 20000 })
+    .then(() => true)
+    .catch(() => false);
 
   rows.push({
     field: 'Updated Contact Name',
@@ -335,6 +332,10 @@ async function verifyContactHeadingName(
     observed: visible ? expectedFullName : 'Not visible',
     status: visible ? 'MATCH' : 'MISMATCH',
   });
+
+  if (!visible) {
+    throw new Error(`Updated contact heading mismatch. Expected "${expectedFullName}", observed "Not visible".`);
+  }
 }
 
 // Matches numeric identifiers/phones even when Salesforce formats values with spaces/separators.
@@ -348,7 +349,7 @@ function matchesByDigits(observedText: string, expectedValue: string): boolean {
 // Reads visible field value from the nearest listitem/container associated with label text.
 async function readValueNearLabel(page: Page, labelPattern: RegExp): Promise<string | null> {
   const scoped = page
-    .locator('[role="listitem"], li, .slds-item, .slds-form-element')
+    .locator('[role="listitem"], li')
     .filter({ has: page.getByText(labelPattern) });
   const count = await scoped.count().catch(() => 0);
 
@@ -359,10 +360,8 @@ async function readValueNearLabel(page: Page, labelPattern: RegExp): Promise<str
     // Prefer Salesforce summary value blocks inside the same field container.
     const valueCandidateLocators = [
       container.locator('a[href*="/lightning/r/"]').first(),
-      container.locator('.slds-form-element__static').first(),
       container.locator('[data-output-element-id]').first(),
       container.locator('p').nth(1),
-      container.locator('span').filter({ hasText: /\S/ }).first(),
     ];
     for (const candidate of valueCandidateLocators) {
       const text = normalizeInline((await candidate.innerText().catch(() => '')).trim());
@@ -410,7 +409,7 @@ async function readValueNearLabel(page: Page, labelPattern: RegExp): Promise<str
 // Reads phone value near label via tel link or numeric fallback in the same field container.
 async function readPhoneValueNearLabel(page: Page, labelPattern: RegExp): Promise<string | null> {
   const fieldContainers = page
-    .locator('[role="listitem"], li, .slds-item, .slds-form-element')
+    .locator('[role="listitem"], li')
     .filter({ has: page.getByText(labelPattern) });
   const count = await fieldContainers.count().catch(() => 0);
 
@@ -476,7 +475,9 @@ async function ensureAccountDetailsContext(page: Page): Promise<void> {
   if (await heading.isVisible().catch(() => false)) {
     await heading.scrollIntoViewIfNeeded();
   } else {
-    await page.keyboard.press('Home').catch(() => undefined);
+    await warnOnFailure('Failed to press Home while returning to account Details context', () =>
+      page.keyboard.press('Home')
+    );
   }
 }
 

@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { deterministicIndex } from '../utils/random.util';
 
 export type RegistrationContactData = {
   salutation: 'M' | 'MME';
@@ -62,9 +63,10 @@ export class RegistrationContactPage {
       const count = await options.count();
       if (count === 0) throw new Error('No role options available in Disponible list.');
 
-      const randomOption = options.nth(Math.floor(Math.random() * count));
-      chosenRole = (await randomOption.innerText()).trim();
-      await randomOption.click();
+      const selectedIndex = deterministicIndex(count, 'registration-contact-role');
+      const selectedOption = options.nth(selectedIndex);
+      chosenRole = (await selectedOption.innerText()).trim();
+      await selectedOption.click();
     }
 
     await expect(moveToSelected).toBeEnabled();

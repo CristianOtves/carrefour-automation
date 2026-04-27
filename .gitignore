@@ -1,6 +1,13 @@
 # Dependencies
 node_modules/
 **/node_modules/
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/
+/artifacts/
+/temp-test-results/
 
 # Build and report outputs
 playwright-report/

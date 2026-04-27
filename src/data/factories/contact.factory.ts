@@ -41,8 +41,9 @@ export function generateFrenchPhones(): FrenchPhones {
 }
 // Builds or transforms data for generate unique email.
 export function generateUniqueEmail(): string {
-  const base = 'shrirang.patherwalkar';
-  const domain = '@osf.digital';
+  const base = process.env.TEST_EMAIL_BASE?.trim() || 'carrefour.automation';
+  const rawDomain = process.env.TEST_EMAIL_DOMAIN?.trim() || 'gmail.com';
+  const domain = rawDomain.startsWith('@') ? rawDomain : `@${rawDomain}`;
   const randomNumber = String(Math.floor(Math.random() * 10000)).padStart(4, '0');
   return `${base}+${randomNumber}${domain}`;
 }

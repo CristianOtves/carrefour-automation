@@ -1,10 +1,11 @@
 ﻿import { expect, type Locator, type Page } from '@playwright/test';
 import { deterministicIndex } from './random.util';
 import { type VerificationRow } from './sf-registration-verification.util';
+import { warnOnFailure } from './soft-failure.util';
 import { normalizeInline } from './text.util';
 
 const BILLING_PATTERN = /billing|facturation/i;
-const SHIPPING_PATTERN = /shipping|livraison|exp(?:e|é|Ã).?dition/i;
+const SHIPPING_PATTERN = /shipping|livraison|exp(?:e|\u00e9|Ã©|Ã).?dition/i;
 const ADDRESS_RELATED_PATTERN = /address|adresse/i;
 const ACCOUNT_ADDRESSES_SECTION_PATTERN = /adresses?\s+du\s+compte|account\s+addresses?/i;
 
@@ -330,20 +331,21 @@ async function countRowsByPattern(addressesSection: Locator, pattern: RegExp): P
 
 // Finds the first concrete row matching include (and not exclude) patterns.
 async function firstRowByPattern(addressesSection: Locator, include: RegExp, exclude?: RegExp): Promise<Locator> {
-  await addressesSection.scrollIntoViewIfNeeded().catch(() => undefined);
+  await warnOnFailure('Failed to scroll account addresses section into view before resolving row', () =>
+    addressesSection.scrollIntoViewIfNeeded()
+  );
 
   const rowSelector = '[role="row"], tbody tr, .slds-hint-parent, li, article';
-  const candidates = addressesSection.locator(rowSelector).filter({ hasText: include });
+  const candidates = addressesSection.locator(rowSelector);
   const count = await candidates.count().catch(() => 0);
 
   for (let i = 0; i < count; i++) {
     const row = candidates.nth(i);
     if (!(await row.isVisible().catch(() => false))) continue;
 
-    const text = normalizeInline((await row.innerText().catch(() => '')).trim());
-    if (!include.test(text)) continue;
-    if (exclude && exclude.test(text)) continue;
     if (!(await isAddressEntryRow(row))) continue;
+    if (!(await rowMatchesAddressType(row, include))) continue;
+    if (exclude && (await rowMatchesAddressType(row, exclude))) continue;
     return row;
   }
 
@@ -526,7 +528,21 @@ async function resolveAddressesRelatedSection(page: Page): Promise<Locator> {
 
 // Asserts the shipping rule: at least one shipping row remains and a default is represented.
 async function assertShippingDefaultRule(addressesSection: Locator, rows: VerificationRow[], contextLabel: string): Promise<void> {
-  const shippingRows = await getVisibleShippingRows(addressesSection);
+  let shippingRows: Locator[] = [];
+  await expect
+    .poll(
+      async () => {
+        shippingRows = await getVisibleShippingRows(addressesSection);
+        return shippingRows.length;
+      },
+      {
+        timeout: 30000,
+        intervals: [250, 500, 1000, 2000],
+        message: `Waiting for at least one shipping address row (${contextLabel}).`,
+      }
+    )
+    .toBeGreaterThan(0);
+
   const shippingCount = shippingRows.length;
   const hasAtLeastOneShipping = shippingCount >= 1;
   pushRow(
@@ -568,11 +584,10 @@ async function getVisibleShippingRows(addressesSection: Locator): Promise<Locato
     const text = normalizeInline((await row.innerText().catch(() => '')).trim());
     if (!text) continue;
 
-    const hasAddressTypeContext = /address\s*type|type\s*d.?adresse/i.test(text);
-    const isBilling = BILLING_PATTERN.test(text);
-    const isShipping = SHIPPING_PATTERN.test(text);
     if (!(await isAddressEntryRow(row))) continue;
 
+    const isBilling = await rowMatchesAddressType(row, BILLING_PATTERN);
+    const isShipping = await rowMatchesAddressType(row, SHIPPING_PATTERN);
     if (isShipping && !isBilling) {
       rows.push(row);
       continue;
@@ -580,6 +595,7 @@ async function getVisibleShippingRows(addressesSection: Locator): Promise<Locato
 
     // Card/list layouts often expose typed address records where shipping is represented
     // as a non-billing typed row (even if shipping keyword encoding is inconsistent).
+    const hasAddressTypeContext = /address\s*type|type\s*d.?adresse/i.test(text);
     if (hasAddressTypeContext && !isBilling) {
       rows.push(row);
     }
@@ -599,6 +615,23 @@ async function isAddressEntryRow(row: Locator): Promise<boolean> {
   // Lightning row action buttons can be hidden until hover/focus,
   // so classify entry rows using stable content instead of action visibility.
   return hasRecordLink && hasAddressTypeLabel;
+}
+
+// Matches an address row by record-link text or rendered address type value.
+async function rowMatchesAddressType(row: Locator, pattern: RegExp): Promise<boolean> {
+  const rowText = normalizeInline((await row.innerText().catch(() => '')).trim());
+  if (pattern.test(rowText)) return true;
+
+  const matchingRecordLink = row.getByRole('link', { name: pattern }).first();
+  if (await matchingRecordLink.isVisible().catch(() => false)) return true;
+
+  const addressTypeValue = row
+    .locator('dt, term')
+    .filter({ hasText: /Address Type:|Type\s*d.?adresse:/i })
+    .locator('xpath=following-sibling::*[1]')
+    .first();
+  const typeText = normalizeInline((await addressTypeValue.innerText().catch(() => '')).trim());
+  return pattern.test(typeText);
 }
 
 // Determines whether explicit or implicit default-shipping state is present.

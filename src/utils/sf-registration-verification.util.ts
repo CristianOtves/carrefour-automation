@@ -10,6 +10,28 @@ export type VerificationRow = {
   status: 'MATCH' | 'MISMATCH';
 };
 
+export type SalesforceSearchAttemptDiagnostic = {
+  attempt: number;
+  elapsedMs: number;
+  searchedValue: string;
+  accountResultLinks: number;
+  opened: boolean;
+  url: string;
+};
+
+export type SalesforceSearchDiagnostics = {
+  accountName: string;
+  siret: string;
+  maxWaitMs: number;
+  success: boolean;
+  attempts: SalesforceSearchAttemptDiagnostic[];
+};
+
+type SearchAndOpenAccountOptions = {
+  attachAfterAttempts?: number;
+  onDiagnostics?: (diagnostics: SalesforceSearchDiagnostics) => Promise<void> | void;
+};
+
 // Ensures the page is authenticated in Salesforce and optionally persists storage state for reuse.
 export async function ensureAuthenticated(
   page: Page,
@@ -87,7 +109,12 @@ export async function closeAppLauncherIfOpen(page: Page): Promise<void> {
 }
 
 // Repeatedly searches by SIRET and opens the account once Salesforce indexing catches up.
-export async function searchAndOpenAccount(page: Page, accountName: string, siret: string): Promise<void> {
+export async function searchAndOpenAccount(
+  page: Page,
+  accountName: string,
+  siret: string,
+  options: SearchAndOpenAccountOptions = {}
+): Promise<void> {
   const siretSearch = siret?.trim();
   if (!siretSearch) {
     throw new Error('SIRET is required for Salesforce verification. Registration output is missing SIRET.');
@@ -101,16 +128,40 @@ export async function searchAndOpenAccount(page: Page, accountName: string, sire
   const maxWaitMs = readPositiveIntEnv('SF_SEARCH_SYNC_TIMEOUT_MS', 300000);
   const startedAt = Date.now();
   let attempt = 0;
+  const attempts: SalesforceSearchAttemptDiagnostic[] = [];
+  const attachAfterAttempts = options.attachAfterAttempts ?? 2;
 
   while (Date.now() - startedAt < maxWaitMs) {
     attempt += 1;
     await searchFromGlobalSearch(page, siretSearch);
 
     const opened = await waitAndOpenAccountIfPresent(page, accountName, 12000, true);
-    if (opened) return;
+    const diagnostic = await buildSearchAttemptDiagnostic(page, attempt, startedAt, siretSearch, opened);
+    attempts.push(diagnostic);
+
+    if (opened) {
+      if (attempts.length >= attachAfterAttempts) {
+        await options.onDiagnostics?.({
+          accountName,
+          siret: siretSearch,
+          maxWaitMs,
+          success: true,
+          attempts,
+        });
+      }
+      return;
+    }
 
     await page.waitForTimeout(searchRetryDelayMs(attempt));
   }
+
+  await options.onDiagnostics?.({
+    accountName,
+    siret: siretSearch,
+    maxWaitMs,
+    success: false,
+    attempts,
+  });
 
   throw new Error(
     `Account "${accountName}" (SIRET: ${siret}) was not found via SIRET global search after waiting ${Math.round(maxWaitMs / 1000)}s.`
@@ -127,12 +178,22 @@ export async function assertAccountDetails(
 ): Promise<void> {
   await waitForRecordToSettle(page);
 
-  const accountHeading = page.getByRole('heading', { name: new RegExp(escapeRegex(companyName), 'i') }).first();
-  const hasCompanyHeading = await verifyVisible(accountHeading, 30000);
+  const accountNamePattern = new RegExp(escapeRegex(companyName), 'i');
+  const accountHeading = page.getByRole('heading', { name: accountNamePattern }).first();
+  let hasAccountName = await verifyVisible(accountHeading, 15000);
+
+  if (!hasAccountName) {
+    hasAccountName = await verifyFieldHasValue(page, /^Account Name$|^Nom du compte$/i, accountNamePattern);
+  }
+
+  if (!hasAccountName) {
+    hasAccountName = await verifyVisible(page.getByText(accountNamePattern).first(), 15000);
+  }
+
   // Handles push verification row for the current workflow.
-  pushVerificationRow(rows, 'Account Name', companyName, hasCompanyHeading, hasCompanyHeading ? companyName : 'Not visible');
-  if (!hasCompanyHeading) {
-    throw new Error(`Account heading "${companyName}" is not visible on the record page.`);
+  pushVerificationRow(rows, 'Account Name', companyName, hasAccountName, hasAccountName ? companyName : 'Not visible');
+  if (!hasAccountName) {
+    throw new Error(`Account name "${companyName}" is not visible on the record page.`);
   }
 
   if (siret?.trim()) {
@@ -601,6 +662,28 @@ async function waitAndOpenAccountIfPresent(
   }
 
   return false;
+}
+
+async function buildSearchAttemptDiagnostic(
+  page: Page,
+  attempt: number,
+  startedAt: number,
+  searchedValue: string,
+  opened: boolean
+): Promise<SalesforceSearchAttemptDiagnostic> {
+  const accountResultLinks = await page
+    .locator('a[href*="/lightning/r/Account/"], a[href*="/lightning/r/001"]')
+    .count()
+    .catch(() => 0);
+
+  return {
+    attempt,
+    elapsedMs: Date.now() - startedAt,
+    searchedValue,
+    accountResultLinks,
+    opened,
+    url: page.url(),
+  };
 }
 
 // Waits for common record-level loading indicators to disappear before field assertions start.

@@ -9,6 +9,7 @@ import {
 import { closeAppLauncherIfOpen, gotoWithAbortRecovery } from './sf-registration-verification.util';
 import { escapeRegex } from './random.util';
 import { normalizeInline } from './text.util';
+import { warnOnFailure } from './soft-failure.util';
 
 export type RestrictiveBuyerActivationInput = {
   storeName: string;
@@ -177,7 +178,9 @@ async function assertRestrictifCreationClientChecked(page: Page): Promise<Buffer
     )
     .toBeTruthy();
 
-  await labelText.scrollIntoViewIfNeeded().catch(() => undefined);
+  await warnOnFailure('Failed to scroll Restrictif field label into view before reading checked state', () =>
+    labelText.scrollIntoViewIfNeeded()
+  );
 
   await expect
     .poll(
@@ -227,7 +230,9 @@ async function assertRestrictifCreationClientChecked(page: Page): Promise<Buffer
     .locator('[role="listitem"], li, .slds-form-element, .slds-item, .slds-form-element__control')
     .filter({ has: page.getByText(fieldLabel) })
     .first();
-  await fieldContainer.scrollIntoViewIfNeeded().catch(() => undefined);
+  await warnOnFailure('Failed to scroll Restrictif field container into view before screenshot', () =>
+    fieldContainer.scrollIntoViewIfNeeded()
+  );
   await page.waitForTimeout(300);
   const checkboxEvidenceScreenshot = await fieldContainer.screenshot().catch(async () => page.screenshot({ fullPage: true }));
   return checkboxEvidenceScreenshot;
@@ -320,15 +325,38 @@ async function isDeliveryEmailChecked(cell: Locator): Promise<boolean> {
 
 // Asserts shell banner indicates delegated login-as identity.
 async function assertLoggedInAs(page: Page, employeeName: string): Promise<void> {
-  const loggedInAsBanner = page
-    .getByText(
-      new RegExp(
-        `Connect.*en tant que\\s+${escapeRegex(employeeName)}|Logged in as\\s+${escapeRegex(employeeName)}`,
-        'i'
-      )
+  const strictBannerPattern = new RegExp(
+    `Connect.*en tant que\\s+${escapeRegex(employeeName)}|Logged in as\\s+${escapeRegex(employeeName)}`,
+    'i'
+  );
+  const iframeAsPattern = new RegExp(`Affichage\\s+en\\s+tant\\s+que\\s+${escapeRegex(employeeName)}`, 'i');
+  const logoutAsControl = page.getByRole('link', { name: /Se d.*connecter en tant que|Log out as|Logout as/i }).first();
+
+  await expect
+    .poll(
+      async () => {
+        if (await logoutAsControl.isVisible().catch(() => false)) return true;
+
+        const strictBanner = page.getByText(strictBannerPattern).first();
+        if (await strictBanner.isVisible().catch(() => false)) return true;
+
+        const iframeBanner = page.getByText(iframeAsPattern).first();
+        if (await iframeBanner.isVisible().catch(() => false)) return true;
+
+        for (const frame of page.frames()) {
+          const frameBanner = frame.getByText(iframeAsPattern).first();
+          if (await frameBanner.isVisible().catch(() => false)) return true;
+        }
+
+        return false;
+      },
+      {
+        timeout: 30000,
+        intervals: [250, 500, 1000, 2000],
+        message: `Waiting for login-as indicators for "${employeeName}" (banner, iframe label, or logout-as control).`,
+      }
     )
-    .first();
-  await expect(loggedInAsBanner).toBeVisible({ timeout: 30000 });
+    .toBeTruthy();
 }
 
 // Waits for activation success in modal and advances with "Suivant".

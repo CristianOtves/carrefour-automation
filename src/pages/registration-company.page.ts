@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import type { FrenchCompanyProfile } from '../data/factories/company.factory';
+import { deterministicIndex } from '../utils/random.util';
 
 export type RegistrationCompanyData = {
   company: FrenchCompanyProfile;
@@ -59,8 +60,9 @@ export class RegistrationCompanyPage {
       throw new Error('No APE options available to select.');
     }
 
-    const randomIndex = Math.floor(Math.random() * Math.min(options.length, 30));
-    const selectedLabel = options[randomIndex];
+    const optionLimit = Math.min(options.length, 30);
+    const selectedIndex = deterministicIndex(optionLimit, `ape-code:${query}:${options.slice(0, optionLimit).join('|')}`);
+    const selectedLabel = options[selectedIndex];
     await listbox.getByText(selectedLabel, { exact: true }).first().click();
     await expect(apeInput).toHaveValue(selectedLabel);
     return selectedLabel;

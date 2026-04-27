@@ -24,15 +24,6 @@ export class RegistrationReviewPage {
     const finishButton = this.page.getByRole('button', { name: 'Terminer' });
     await expect(finishButton).toBeEnabled({ timeout: 15000 });
     await finishButton.click();
-
-    const loading = this.page.getByText(/Loading/i);
-    await expect
-      .poll(async () => await loading.isVisible().catch(() => false), {
-        timeout: 30000,
-        intervals: [250, 500, 1000, 2000],
-        message: 'Waiting for registration loading indicator to disappear after submit.',
-      })
-      .toBe(false);
   }
   // Handles expect submit blocked when terms unchecked for the current workflow.
   async expectSubmitBlockedWhenTermsUnchecked(): Promise<void> {

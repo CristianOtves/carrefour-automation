@@ -1,4 +1,5 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test';
+import { warnOnFailure } from './soft-failure.util';
 
 // Starts login-as from a setup user page and returns the page that initiated the click.
 // If the session is already active or we are not on setup, this is a no-op.
@@ -167,14 +168,22 @@ async function dismissSessionEndedDialogIfPresent(page: Page): Promise<void> {
   const loginAgain = endedDialog.getByRole('button', { name: /^Log In$/i }).first();
 
   if (await returnToPage.isVisible().catch(() => false)) {
-    await returnToPage.click().catch(() => undefined);
+    await warnOnFailure('Failed to click "Return to Page" while dismissing ended login-as session dialog', () =>
+      returnToPage.click()
+    );
   } else if (await loginAgain.isVisible().catch(() => false)) {
-    await loginAgain.click().catch(() => undefined);
+    await warnOnFailure('Failed to click "Log In" while dismissing ended login-as session dialog', () =>
+      loginAgain.click()
+    );
   } else {
-    await page.keyboard.press('Escape').catch(() => undefined);
+    await warnOnFailure('Failed to press Escape while dismissing ended login-as session dialog', () =>
+      page.keyboard.press('Escape')
+    );
   }
 
-  await expect(endedDialog).toHaveCount(0, { timeout: 10000 }).catch(() => undefined);
+  await warnOnFailure('Ended login-as session dialog did not disappear after dismissal attempt', () =>
+    expect(endedDialog).toHaveCount(0, { timeout: 10000 })
+  );
 }
 
 // Fallback click strategy for Login/Connexion controls across page and iframe contexts.

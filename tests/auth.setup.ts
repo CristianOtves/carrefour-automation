@@ -1,15 +1,20 @@
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Browser, type Page, type TestInfo } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { loginToSalesforceViaSoapFrontdoor } from '../src/utils/salesforce-soap-auth.util';
+import { optionalOnTimeout } from '../src/utils/soft-failure.util';
 
 const authFile = path.resolve(__dirname, '../playwright/.auth/sf-user.json');
 
-test('authenticate Salesforce user and save storage state', async ({ page }, testInfo) => {
+test('authenticate Salesforce user and save storage state', async ({ browser, page }, testInfo) => {
   const homeUrl = process.env.SF_HOME_URL;
 
   if (!homeUrl) {
     throw new Error('Missing Salesforce auth env vars. Required: SF_HOME_URL.');
+  }
+
+  if (await existingStorageStateIsValid(browser, homeUrl, testInfo)) {
+    return;
   }
 
   await runAuthStep(
@@ -40,6 +45,49 @@ test('authenticate Salesforce user and save storage state', async ({ page }, tes
     }
   );
 });
+
+// Reuses an existing authenticated state when still valid to avoid unnecessary SOAP login calls.
+async function existingStorageStateIsValid(browser: Browser, homeUrl: string, testInfo: TestInfo): Promise<boolean> {
+  if (!fs.existsSync(authFile)) return false;
+
+  const context = await browser.newContext({ storageState: authFile });
+  const page = await context.newPage();
+  try {
+    await gotoSfHomeWithRecovery(page, homeUrl);
+    await testInfo.attach('auth-setup-reused-storage-state.json', {
+      body: JSON.stringify(
+        {
+          reused: true,
+          authFile,
+          timestamp: new Date().toISOString(),
+          currentUrl: page.url(),
+        },
+        null,
+        2
+      ),
+      contentType: 'application/json',
+    });
+    return true;
+  } catch (error) {
+    await testInfo.attach('auth-setup-existing-storage-state-expired.json', {
+      body: JSON.stringify(
+        {
+          reused: false,
+          authFile,
+          timestamp: new Date().toISOString(),
+          currentUrl: page.url(),
+          error: error instanceof Error ? error.message : String(error),
+        },
+        null,
+        2
+      ),
+      contentType: 'application/json',
+    });
+    return false;
+  } finally {
+    await context.close();
+  }
+}
 // Returns whether is on login conditions are satisfied.
 async function isOnLogin(page: Page): Promise<boolean> {
   const url = page.url();
@@ -79,7 +127,9 @@ async function attachAuthDiagnostics(stepName: string, page: Page, testInfo: Tes
     contentType: 'application/json',
   });
 
-  const screenshot = await page.screenshot({ fullPage: true }).catch(() => null);
+  const screenshot = await optionalOnTimeout(`Auth setup diagnostics screenshot capture failed for step "${stepName}"`, () =>
+    page.screenshot({ fullPage: true })
+  );
   if (screenshot) {
     await testInfo.attach(`auth-setup-diagnostics-${slugify(stepName)}.png`, {
       body: screenshot,
@@ -102,6 +152,7 @@ async function gotoSfHomeWithRecovery(page: Page, homeUrl: string): Promise<void
     if (!/ERR_ABORTED/i.test(message)) {
       throw error;
     }
+    console.warn(`[auth.setup] Salesforce home navigation hit transient ERR_ABORTED and will continue to readiness polling. URL: ${page.url()}. Cause: ${message}`);
   }
 
   await expect

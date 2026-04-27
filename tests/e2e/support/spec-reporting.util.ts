@@ -1,5 +1,9 @@
 import { expect, test as pwTest, type Page } from '@playwright/test';
-import { buildVerificationSummary, type VerificationRow } from '../../../src/utils/sf-registration-verification.util';
+import {
+  buildVerificationSummary,
+  type SalesforceSearchDiagnostics,
+  type VerificationRow,
+} from '../../../src/utils/sf-registration-verification.util';
 import { attachSetupDiagnostics } from '../../../src/utils/test-diagnostics.util';
 
 // Reads required environment variable or throws a clear error.
@@ -34,6 +38,34 @@ export async function attachVerificationSummary(rows: VerificationRow[]): Promis
   return summary;
 }
 
+// Attaches Salesforce global-search retry diagnostics when indexing/search takes more than one attempt.
+export async function attachSalesforceSearchDiagnostics(diagnostics: SalesforceSearchDiagnostics): Promise<void> {
+  const lines = [
+    `Account: ${diagnostics.accountName}`,
+    `SIRET: ${diagnostics.siret}`,
+    `Success: ${diagnostics.success}`,
+    `Max wait: ${diagnostics.maxWaitMs}ms`,
+    '',
+    '| Attempt | Elapsed ms | Search value | Account result links | Opened | URL |',
+    '|---|---:|---|---:|---|---|',
+    ...diagnostics.attempts.map((attempt) =>
+      [
+        attempt.attempt,
+        attempt.elapsedMs,
+        escapeMd(attempt.searchedValue),
+        attempt.accountResultLinks,
+        attempt.opened ? 'yes' : 'no',
+        escapeMd(attempt.url),
+      ].join(' | ')
+    ).map((row) => `| ${row} |`),
+  ];
+
+  await pwTest.info().attach('sf-global-search-attempts.md', {
+    body: lines.join('\n'),
+    contentType: 'text/markdown',
+  });
+}
+
 // Attaches setup/auth diagnostics artifact bundle.
 export async function attachSetupDiagnosticsArtifacts(page: Page, step: string, error: unknown): Promise<void> {
   await attachSetupDiagnostics(pwTest.info(), page, step, error);
@@ -46,4 +78,8 @@ export function assertNoVerificationMismatches(rows: VerificationRow[], summary:
     mismatches,
     `Found ${mismatches.length} mismatch(es) between entered and verified values.\n${summary}`
   ).toEqual([]);
+}
+
+function escapeMd(value: string): string {
+  return value.replaceAll('|', '\\|').replaceAll('\n', ' ');
 }

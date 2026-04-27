@@ -198,11 +198,14 @@ await frame.evaluate(({ expected }) => isDomStateValid(expected), { expected });
 - Priority: `P0`
 - Context: `src/pages`, `tests`
 - DO: Use built-in locator assertions first. Use `expect.poll()` only for non-locator async conditions.
+- DO: For Salesforce Lightning dynamic rendering where direct locator assertions are flaky, use a shared polling helper with explicit `timeout`, `intervals`, and failure `message` instead of ad-hoc retry loops.
 - DON'T: Default to `expect.poll()` for simple DOM visibility/readiness checks.
+- DON'T: Replace established Salesforce dynamic waits with raw `locator.waitFor()` when the reviewed expectation is interval-based polling via the shared helper.
 - Detection Patterns:
     - `expect.poll()` wrapping locator checks that can be replaced by `await expect(locator)...`.
     - `waitForTimeout(...)` near assertions.
     - Retry loops with manual counter/sleep.
+    - Repeated inline `expect.poll()` blocks with identical timeout/interval patterns instead of shared utilities such as `pollUntil`, `pollAnyVisible`, or `waitUntilHidden`.
 - Transform Example:
 ```typescript
 // DON'T
@@ -213,6 +216,15 @@ await expect.poll(async () => locator.isVisible(), {
 
 // DO
 await expect(locator).toBeVisible();
+
+// DO (Salesforce dynamic rendering exception, centralized)
+await pollUntil(async () => {
+    return await locator.isVisible().catch(() => false);
+}, {
+    timeout: 15000,
+    intervals: [250, 500, 1000, 2000],
+    message: 'Expected Salesforce-rendered field to become visible',
+});
 
 // DO (non-locator async state)
 await expect.poll(async () => getBackendJobState(jobId), {

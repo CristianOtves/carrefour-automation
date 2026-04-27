@@ -1,4 +1,10 @@
 import { test as base, expect } from '@playwright/test';
+import { AuthPage } from '../pages/auth.page';
+import { HomePage } from '../pages/home.page';
+import { RegistrationAccountPage } from '../pages/registration-account.page';
+import { RegistrationCompanyPage } from '../pages/registration-company.page';
+import { RegistrationContactPage } from '../pages/registration-contact.page';
+import { RegistrationReviewPage } from '../pages/registration-review.page';
 import { generateFrenchCompanyProfile } from '../data/factories/company.factory';
 import {
   generateFrenchContact,
@@ -60,10 +66,34 @@ type AccountContactUpdateData = {
 };
 
 export const test = base.extend<{
+  homePage: HomePage;
+  authPage: AuthPage;
+  registrationAccountPage: RegistrationAccountPage;
+  registrationCompanyPage: RegistrationCompanyPage;
+  registrationContactPage: RegistrationContactPage;
+  registrationReviewPage: RegistrationReviewPage;
   guestRegistrationData: GuestRegistrationData;
   contactStoreRequestData: ContactStoreRequestData;
   accountContactUpdateData: AccountContactUpdateData;
 }>({
+  homePage: async ({ page }, use) => {
+    await use(new HomePage(page));
+  },
+  authPage: async ({ page }, use) => {
+    await use(new AuthPage(page));
+  },
+  registrationAccountPage: async ({ page }, use) => {
+    await use(new RegistrationAccountPage(page));
+  },
+  registrationCompanyPage: async ({ page }, use) => {
+    await use(new RegistrationCompanyPage(page));
+  },
+  registrationContactPage: async ({ page }, use) => {
+    await use(new RegistrationContactPage(page));
+  },
+  registrationReviewPage: async ({ page }, use) => {
+    await use(new RegistrationReviewPage(page));
+  },
   guestRegistrationData: async ({}, use) => {
     const storeAddress = pickRandomStoreAddress();
 

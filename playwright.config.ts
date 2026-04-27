@@ -33,8 +33,8 @@ loadEnvFromFile('.env.local');
 const baseURL =
   process.env.BASE_URL ?? 'https://promocash--uat.sandbox.my.site.com';
 const defaultTimeout = Number(process.env.DEFAULT_TIMEOUT ?? 120000);
-const headless = (process.env.HEADLESS ?? 'false').toLowerCase() === 'true';
-const slowMo = Number(process.env.SLOW_MO ?? 500);
+const headless = (process.env.HEADLESS ?? 'true').toLowerCase() === 'true';
+const slowMo = Number(process.env.SLOW_MO ?? 0);
 
 /**
  * See https://playwright.dev/docs/test-configuration.
@@ -68,8 +68,8 @@ export default defineConfig({
     /* Base URL to use in actions like `await page.goto('')`. */
     baseURL,
 
-    /* Collect trace for every run to simplify debugging. */
-    trace: 'on',
+    /* Collect trace only when it helps diagnose a failure. */
+    trace: 'retain-on-failure',
     /* Capture visual evidence for failures across the project. */
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
@@ -88,8 +88,12 @@ export default defineConfig({
     },
     {
       name: 'chromium',
+      dependencies: ['setup'],
       testIgnore: [/.*auth\.setup\.ts/],
-      use: { ...devices['Desktop Chrome'] },
+      use: {
+        ...devices['Desktop Chrome'],
+        storageState: 'playwright/.auth/sf-user.json',
+      },
     },
 
     /* Test against mobile viewports. */
