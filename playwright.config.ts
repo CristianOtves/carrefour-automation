@@ -27,6 +27,16 @@ function loadEnvFromFile(fileName: string): void {
   }
 }
 
+function resolveEnvironmentName(): string {
+  const environment = (process.env.ENVIRONMENT || 'uat').trim().toLowerCase();
+  if (!['uat', 'preprod'].includes(environment)) {
+    throw new Error(`Unsupported ENVIRONMENT "${environment}". Expected "uat" or "preprod".`);
+  }
+  return environment;
+}
+
+const environment = resolveEnvironmentName();
+loadEnvFromFile(`.env.${environment}`);
 loadEnvFromFile('.env');
 loadEnvFromFile('.env.local');
 

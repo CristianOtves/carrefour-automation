@@ -1,4 +1,4 @@
-name: ▶️ Run Automation And Publish Combined Report
+name: Run Automation And Publish Combined Report
 
 on:
   schedule:
@@ -35,15 +35,15 @@ on:
       environment:
         description: 'Salesforce environment to run tests against'
         required: false
-        default: dev
+        default: uat
         type: choice
         options:
-          - dev
-          - stg
+          - uat
+          - preprod
       workers:
-        description: 'Playwright workers in CI (use 1-4)'
+        description: 'Playwright workers in CI'
         required: false
-        default: '4'
+        default: '1'
         type: choice
         options:
           - '1'
@@ -74,11 +74,11 @@ on:
       environment:
         required: false
         type: string
-        default: dev
+        default: uat
       workers:
         required: false
         type: string
-        default: '4'
+        default: '1'
 
 permissions:
   contents: read
@@ -93,10 +93,10 @@ jobs:
   run-automation-tests:
     runs-on: ubuntu-latest
     steps:
-      - name: "[1️⃣ SETUP] Checkout code"
+      - name: "[SETUP] Checkout code"
         uses: actions/checkout@v5
 
-      - name: "[1️⃣ SETUP] Setup Node.js"
+      - name: "[SETUP] Setup Node.js"
         uses: actions/setup-node@v5
         with:
           node-version: 20
@@ -105,29 +105,52 @@ jobs:
             package-lock.json
             Reporting/Styling/package-lock.json
 
-      - name: "[1️⃣ SETUP] Install dependencies"
+      - name: "[SETUP] Install dependencies"
         run: npm ci
 
-      - name: "[1️⃣ SETUP] Install Styling app dependencies"
+      - name: "[SETUP] Install Styling app dependencies"
         run: npm install --prefix Reporting/Styling --no-audit --no-fund --ignore-scripts
 
-      - name: "[1️⃣ SETUP] Install Playwright browsers"
+      - name: "[SETUP] Install Playwright browsers"
         run: npx playwright install --with-deps chromium
 
-      - name: "[1️⃣ SETUP] Configure Salesforce environment"
+      - name: "[SETUP] Configure Salesforce environment"
         id: configure_env
         shell: bash
+        env:
+          ENV_UAT: ${{ secrets.ENV_UAT }}
+          ENV_PREPROD: ${{ secrets.ENV_PREPROD }}
         run: |
-          ENV="${{ inputs.environment || github.event.client_payload.environment || 'qa' }}"
-          if [[ "${ENV}" == "uat" ]]; then
-            echo "${{ secrets.ENV_UAT }}" > .env.uat
-          else
-            echo "${{ secrets.ENV_QA }}" > .env.qa
+          set -euo pipefail
+          ENV="${{ inputs.environment || github.event.client_payload.environment || 'uat' }}"
+          case "${ENV}" in
+            uat)
+              ENV_FILE=".env.uat"
+              ENV_CONTENT="${ENV_UAT}"
+              ;;
+            preprod)
+              ENV_FILE=".env.preprod"
+              ENV_CONTENT="${ENV_PREPROD}"
+              ;;
+            *)
+              echo "Unsupported environment: ${ENV}. Expected uat or preprod." >&2
+              exit 1
+              ;;
+          esac
+
+          if [[ -z "${ENV_CONTENT}" ]]; then
+            echo "Missing GitHub secret for environment ${ENV}." >&2
+            exit 1
           fi
+
+          printf '%s\n' "${ENV_CONTENT}" > "${ENV_FILE}"
+          sed -i.bak 's/\r$//' "${ENV_FILE}"
+          rm -f "${ENV_FILE}.bak"
           echo "RESOLVED_ENV=${ENV}" >> "$GITHUB_ENV"
+          echo "ENVIRONMENT=${ENV}" >> "$GITHUB_ENV"
           echo "resolved_env=${ENV}" >> "$GITHUB_OUTPUT"
 
-      - name: "[1️⃣ SETUP] Create Reporting .env from secret"
+      - name: "[SETUP] Create Reporting .env from secret"
         shell: bash
         env:
           REPORTING_ENV_FILE: ${{ secrets.REPORTING_ENV_FILE }}
@@ -144,23 +167,24 @@ jobs:
           rm -f Reporting/.env.bak
           echo "✓ Wrote Reporting/.env"
 
-      - name: "[1️⃣ SETUP] Prepare Playwright storage state"
-        shell: bash
-        env:
-          PW_USER_STORAGE_STATE: ${{ secrets.PW_USER_STORAGE_STATE }}
-        run: |
-          set -euo pipefail
-          mkdir -p storageState
+      # Not used by this project. Playwright auth.setup.ts creates playwright/.auth/sf-user.json,
+      # and the chromium project consumes that file via storageState in playwright.config.ts.
+      # - name: "[SETUP] Prepare Playwright storage state"
+      #   shell: bash
+      #   env:
+      #     PW_USER_STORAGE_STATE: ${{ secrets.PW_USER_STORAGE_STATE }}
+      #   run: |
+      #     set -euo pipefail
+      #     mkdir -p playwright/.auth
+      #
+      #     if [[ -n "${PW_USER_STORAGE_STATE}" ]]; then
+      #       printf '%s\n' "${PW_USER_STORAGE_STATE}" > playwright/.auth/sf-user.json
+      #       echo "✓ playwright/.auth/sf-user.json created from secret PW_USER_STORAGE_STATE"
+      #     else
+      #       echo "ℹ PW_USER_STORAGE_STATE is not set; auth.setup.ts will create storage state"
+      #     fi
 
-          if [[ -n "${PW_USER_STORAGE_STATE}" ]]; then
-            printf '%s\n' "${PW_USER_STORAGE_STATE}" > storageState/user.json
-            echo "✓ storageState/user.json created from secret PW_USER_STORAGE_STATE"
-          else
-            printf '{"cookies":[],"origins":[]}\n' > storageState/user.json
-            echo "ℹ PW_USER_STORAGE_STATE is not set; wrote empty storageState/user.json"
-          fi
-
-      - name: "[1️⃣ SETUP] Reset performance aggregation"
+      - name: "[SETUP] Reset performance aggregation"
         shell: bash
         run: |
           set -euo pipefail
@@ -170,7 +194,7 @@ jobs:
           printf '{"runId":"","thresholdMs":0,"entries":[]}\n' > "${PERF_FILE}"
           echo "✓ Reset ${PERF_FILE}"
 
-      - name: "[2️⃣ EXECUTE] Determine test command"
+      - name: "[EXECUTE] Determine test command"
         id: resolve_command
         shell: bash
         run: |
@@ -188,7 +212,7 @@ jobs:
 
           case "${MODE}" in
             all)
-              CMD="npx playwright test tests"
+              CMD="npx playwright test"
               ;;
             smoke)
               CMD="npx playwright test --grep @smoke"
@@ -226,7 +250,7 @@ jobs:
           echo "command=${CMD}" >> "$GITHUB_OUTPUT"
           echo "Resolved command (${MODE}): ${CMD}"
 
-      - name: "[2️⃣ EXECUTE] Reset latest test status"
+      - name: "[EXECUTE] Reset latest test status"
         shell: bash
         run: |
           # Clear the committed snapshot before the run so a failed/partial run
@@ -235,7 +259,7 @@ jobs:
           echo '{"generatedAt":"","runId":"","epics":[]}' > "${SNAPSHOT}"
           echo "✓ Cleared ${SNAPSHOT}"
 
-      - name: "[2️⃣ EXECUTE] Run automation tests"
+      - name: "[EXECUTE] Run automation tests"
         if: ${{ github.event_name == 'schedule' || (inputs.run_playwright_tests != false && (github.event_name != 'repository_dispatch' || github.event.client_payload.run_playwright_tests != false)) }}
         id: run_tests
         continue-on-error: true
@@ -245,7 +269,7 @@ jobs:
           HEADLESS: "true"
           SLOW_MO: "0"
           DOTENV_CONFIG_QUIET: "true"
-          PW_WORKERS: ${{ inputs.workers || github.event.client_payload.workers || '4' }}
+          PW_WORKERS: ${{ inputs.workers || github.event.client_payload.workers || '1' }}
         run: |
           set -euo pipefail
           CMD="${{ steps.resolve_command.outputs.command }}"
@@ -261,7 +285,7 @@ jobs:
           echo "Executing: ${CMD}"
           eval "${CMD} --quiet"
 
-      - name: "[3️⃣ COLLECT RESULTS] Print test hierarchy summary"
+      - name: "[COLLECT RESULTS] Print test hierarchy summary"
         if: ${{ always() }}
         shell: bash
         run: |
@@ -295,7 +319,7 @@ jobs:
             }
           '
 
-      - name: "[4️⃣ PUBLISH] Build unified single-page report"
+      - name: "[PUBLISH] Build unified single-page report"
         if: ${{ always() }}
         shell: bash
         env:
@@ -313,39 +337,39 @@ jobs:
           test -s site/index.html
           echo "✓ Built unified single-page report at site/index.html"
 
-      - name: "[4️⃣ PUBLISH] Setup Pages"
+      - name: "[PUBLISH] Setup Pages"
         if: ${{ always() }}
         uses: actions/configure-pages@v5
 
-      - name: "[4️⃣ PUBLISH] Upload Pages artifact"
+      - name: "[PUBLISH] Upload Pages artifact"
         if: ${{ always() }}
         uses: actions/upload-pages-artifact@v4
         with:
           path: site
 
-      - name: "[4️⃣ PUBLISH] Deploy to GitHub Pages"
+      - name: "[PUBLISH] Deploy to GitHub Pages"
         if: ${{ always() }}
         id: deployment
         uses: actions/deploy-pages@v4
 
-      - name: "[4️⃣ PUBLISH] Note test execution result"
+      - name: "[PUBLISH] Note test execution result"
         if: ${{ always() && steps.run_tests.outcome == 'failure' }}
         shell: bash
         run: |
           echo "Playwright tests failed. Report was still generated and published."
 
-      - name: "[✅ COMPLETE] Report published"
+      - name: "[COMPLETE] Report published"
         if: ${{ always() }}
         shell: bash
         run: |
           PAGES_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}"
 
-          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-          echo "✅ AUTOMATION TESTS COMPLETED"
-          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo "================================================================="
+          echo "AUTOMATION TESTS COMPLETED"
+          echo "================================================================="
           echo ""
-          echo "📄 Combined Automation Report:"
+          echo "Combined Automation Report:"
           echo "${PAGES_URL}/"
           echo ""
           echo "Environment: ${{ steps.configure_env.outputs.resolved_env }}"
-          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo "================================================================="
