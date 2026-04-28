@@ -6,7 +6,7 @@ import { optionalOnTimeout } from '../src/utils/soft-failure.util';
 
 const authFile = path.resolve(__dirname, '../playwright/.auth/sf-user.json');
 
-test('authenticate Salesforce user and save storage state', async ({ browser, page }, testInfo) => {
+test('authenticate Salesforce user and save storage state', async ({ browser }, testInfo) => {
   const homeUrl = process.env.SF_HOME_URL;
 
   if (!homeUrl) {
@@ -17,33 +17,41 @@ test('authenticate Salesforce user and save storage state', async ({ browser, pa
     return;
   }
 
-  await runAuthStep(
-    'Authenticate using SOAP frontdoor',
-    page,
-    testInfo,
-    async () => {
-      await loginToSalesforceViaSoapFrontdoor(page);
-    }
-  );
+  // Own a fresh context/page for setup so storage-state validation can close its context without affecting login.
+  const context = await browser.newContext();
+  const page = await context.newPage();
 
-  await runAuthStep(
-    'Open Salesforce home and verify authenticated session',
-    page,
-    testInfo,
-    async () => {
-      await gotoSfHomeWithRecovery(page, homeUrl);
-    }
-  );
+  try {
+    await runAuthStep(
+      'Authenticate using SOAP frontdoor',
+      page,
+      testInfo,
+      async () => {
+        await loginToSalesforceViaSoapFrontdoor(page);
+      }
+    );
 
-  await runAuthStep(
-    'Persist authenticated storage state',
-    page,
-    testInfo,
-    async () => {
-      await fs.promises.mkdir(path.dirname(authFile), { recursive: true });
-      await page.context().storageState({ path: authFile });
-    }
-  );
+    await runAuthStep(
+      'Open Salesforce home and verify authenticated session',
+      page,
+      testInfo,
+      async () => {
+        await gotoSfHomeWithRecovery(page, homeUrl);
+      }
+    );
+
+    await runAuthStep(
+      'Persist authenticated storage state',
+      page,
+      testInfo,
+      async () => {
+        await fs.promises.mkdir(path.dirname(authFile), { recursive: true });
+        await context.storageState({ path: authFile });
+      }
+    );
+  } finally {
+    await context.close();
+  }
 });
 
 // Reuses an existing authenticated state when still valid to avoid unnecessary SOAP login calls.
@@ -108,6 +116,24 @@ async function runAuthStep(stepName: string, page: Page, testInfo: TestInfo, act
 
 // Attaches JSON diagnostics and screenshot for setup failures.
 async function attachAuthDiagnostics(stepName: string, page: Page, testInfo: TestInfo, error: unknown): Promise<void> {
+  // If the browser/page is already closed, attach JSON only; screenshot/title checks would mask the original failure.
+  if (page.isClosed()) {
+    await testInfo.attach(`auth-setup-diagnostics-${slugify(stepName)}.json`, {
+      body: JSON.stringify(
+        {
+          step: stepName,
+          timestamp: new Date().toISOString(),
+          pageClosed: true,
+          error: error instanceof Error ? { message: error.message, stack: error.stack } : { message: String(error) },
+        },
+        null,
+        2
+      ),
+      contentType: 'application/json',
+    });
+    return;
+  }
+
   const diagnostics = {
     step: stepName,
     timestamp: new Date().toISOString(),
