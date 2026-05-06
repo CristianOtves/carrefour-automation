@@ -2,6 +2,7 @@ import { expect, test, type Browser, type Page, type TestInfo } from '@playwrigh
 import fs from 'node:fs';
 import path from 'node:path';
 import { loginToSalesforceViaSoapFrontdoor } from '../src/utils/salesforce-soap-auth.util';
+import { ensureSalesforceAppSelected } from '../src/utils/sf-registration-verification.util';
 import { optionalOnTimeout } from '../src/utils/soft-failure.util';
 
 const authFile = path.resolve(__dirname, '../playwright/.auth/sf-user.json');
@@ -37,6 +38,7 @@ test('authenticate Salesforce user and save storage state', async ({ browser }, 
       testInfo,
       async () => {
         await gotoSfHomeWithRecovery(page, homeUrl);
+        await ensureSalesforceAppSelected(page);
       }
     );
 
@@ -62,6 +64,8 @@ async function existingStorageStateIsValid(browser: Browser, homeUrl: string, te
   const page = await context.newPage();
   try {
     await gotoSfHomeWithRecovery(page, homeUrl);
+    await ensureSalesforceAppSelected(page);
+    await context.storageState({ path: authFile });
     await testInfo.attach('auth-setup-reused-storage-state.json', {
       body: JSON.stringify(
         {

@@ -4,6 +4,8 @@ import { escapeRegex } from './random.util';
 import { normalizeInline } from './text.util';
 import { delay } from './wait.util';
 
+const DEFAULT_SALESFORCE_APP_NAME = 'Commerce Promocash';
+
 export type VerificationRow = {
   field: string;
   entered: string;
@@ -43,6 +45,7 @@ export async function ensureAuthenticated(
   await gotoWithAbortRecovery(page, homeUrl);
 
   if (!(await isOnLogin(page))) {
+    await ensureSalesforceAppSelected(page);
     if (persistAuthPath) {
       await page.context().storageState({ path: persistAuthPath });
     }
@@ -65,6 +68,8 @@ export async function ensureAuthenticated(
       'Still on Salesforce login after SOAP frontdoor login. Verify SF credentials/tokens and API login policy.'
     );
   }
+
+  await ensureSalesforceAppSelected(page);
 
   if (persistAuthPath) {
     await page.context().storageState({ path: persistAuthPath });
@@ -98,7 +103,7 @@ export async function gotoWithAbortRecovery(page: Page, url: string): Promise<vo
 
 // Closes the app launcher dialog when it blocks interactions, using button-first then Escape fallback.
 export async function closeAppLauncherIfOpen(page: Page): Promise<void> {
-  const appLauncherDialog = page.getByRole('dialog', { name: /app launcher/i });
+  const appLauncherDialog = appLauncherSurface(page);
   if (!(await appLauncherDialog.isVisible().catch(() => false))) return;
 
   const closeButton = appLauncherDialog.getByRole('button', { name: /close|fermer/i }).first();
@@ -108,6 +113,33 @@ export async function closeAppLauncherIfOpen(page: Page): Promise<void> {
   }
 
   await page.keyboard.press('Escape');
+}
+
+// Ensures Salesforce Lightning is running in the expected app before tests use global search/navigation.
+export async function ensureSalesforceAppSelected(
+  page: Page,
+  appName = configuredSalesforceAppName()
+): Promise<void> {
+  const expectedAppName = appName.trim();
+  if (!expectedAppName) return;
+
+  await waitForLightningShell(page);
+  await closeAppLauncherIfOpen(page);
+
+  if (await currentSalesforceAppIs(page, expectedAppName)) return;
+
+  await openSalesforceAppLauncher(page);
+  await selectSalesforceAppFromLauncher(page, expectedAppName);
+
+  await expect
+    .poll(async () => currentSalesforceAppIs(page, expectedAppName), {
+      timeout: 60000,
+      intervals: [1000, 2000, 3000],
+      message: `Waiting for Salesforce app "${expectedAppName}" to become active.`,
+    })
+    .toBeTruthy();
+
+  await closeAppLauncherIfOpen(page);
 }
 
 // Repeatedly searches by SIRET and opens the account once Salesforce indexing catches up.
@@ -620,6 +652,131 @@ async function isOnLogin(page: Page): Promise<boolean> {
   const url = page.url();
   if (/my\.salesforce\.com\/\?ec=|login/i.test(url)) return true;
   return page.getByRole('textbox', { name: /username/i }).isVisible().catch(() => false);
+}
+
+async function waitForLightningShell(page: Page): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        if (!/\/lightning\//i.test(page.url())) return false;
+        return (
+          (await page.getByRole('button', { name: /app launcher|lanceur d'applications|lanceur d.application/i }).first().isVisible().catch(() => false)) ||
+          (await page.getByRole('button', { name: /search|rechercher/i }).first().isVisible().catch(() => false)) ||
+          (await page
+            .getByRole('searchbox', { name: /Search Salesforce|Rechercher dans Salesforce|search|rechercher/i })
+            .first()
+            .isVisible()
+            .catch(() => false))
+        );
+      },
+      {
+        timeout: 60000,
+        intervals: [1000, 2000, 3000],
+        message: 'Waiting for Salesforce Lightning shell before app selection.',
+      }
+    )
+    .toBeTruthy();
+}
+
+async function currentSalesforceAppIs(page: Page, appName: string): Promise<boolean> {
+  const exactAppPattern = exactTextPattern(appName);
+  const headerCandidates = [
+    page.locator('one-appnav').getByText(exactAppPattern).first(),
+    page.getByRole('navigation', { name: /Global Header/i }).first().getByText(exactAppPattern).first(),
+    page.locator('header').getByText(exactAppPattern).first(),
+    page.locator('[class*="context-bar"], [class*="appName"]').getByText(exactAppPattern).first(),
+  ];
+
+  for (const candidate of headerCandidates) {
+    if (await candidate.isVisible().catch(() => false)) return true;
+  }
+
+  return false;
+}
+
+async function openSalesforceAppLauncher(page: Page): Promise<void> {
+  const launcherButton = page
+    .getByRole('button', { name: /app launcher|lanceur d'applications|lanceur d.application/i })
+    .first();
+  await expect(launcherButton).toBeVisible({ timeout: 30000 });
+  await launcherButton.click();
+
+  await expect
+    .poll(async () => await appLauncherSurface(page).isVisible().catch(() => false), {
+      timeout: 15000,
+      intervals: [500, 1000, 2000],
+      message: 'Waiting for Salesforce App Launcher to open.',
+    })
+    .toBeTruthy();
+}
+
+async function selectSalesforceAppFromLauncher(page: Page, appName: string): Promise<void> {
+  const searchInput = appLauncherSearchInput(page);
+  if (await searchInput.isVisible().catch(() => false)) {
+    await searchInput.fill(appName);
+  }
+
+  if (await clickSalesforceAppLauncherResult(page, appName)) return;
+
+  const viewAll = appLauncherSurface(page).getByRole('button', { name: /view all|afficher tout/i }).first();
+  if (await viewAll.isVisible().catch(() => false)) {
+    await viewAll.click();
+    const expandedSearchInput = appLauncherSearchInput(page);
+    await expect(expandedSearchInput).toBeVisible({ timeout: 15000 });
+    await expandedSearchInput.fill(appName);
+    if (await clickSalesforceAppLauncherResult(page, appName)) return;
+  }
+
+  throw new Error(`Unable to find Salesforce app "${appName}" in the App Launcher.`);
+}
+
+async function clickSalesforceAppLauncherResult(page: Page, appName: string): Promise<boolean> {
+  const launcher = appLauncherSurface(page);
+  const exactAppPattern = exactTextPattern(appName);
+  const appNamePattern = new RegExp(escapeRegex(appName), 'i');
+  const candidates = [
+    launcher.getByRole('link', { name: exactAppPattern }).first(),
+    launcher.getByRole('button', { name: exactAppPattern }).first(),
+    launcher.locator('a, button').filter({ hasText: exactAppPattern }).first(),
+    launcher.locator('a, button').filter({ hasText: appNamePattern }).first(),
+    launcher.getByText(exactAppPattern).first(),
+  ];
+
+  for (const candidate of candidates) {
+    if (!(await candidate.isVisible().catch(() => false))) continue;
+    await candidate.scrollIntoViewIfNeeded().catch(() => undefined);
+    await candidate.click({ timeout: 10000 });
+    return true;
+  }
+
+  return false;
+}
+
+function appLauncherSurface(page: Page): Locator {
+  const namedDialog = page
+    .getByRole('dialog', { name: /app launcher|lanceur d'applications|lanceur d.application|applications/i })
+    .first();
+  const dialogWithSearch = page
+    .locator('[role="dialog"]')
+    .filter({ has: page.locator('input[placeholder*="Search apps"], input[placeholder*="Rechercher"]') })
+    .first();
+  return namedDialog.or(dialogWithSearch).first();
+}
+
+function appLauncherSearchInput(page: Page): Locator {
+  const launcher = appLauncherSurface(page);
+  return launcher
+    .getByRole('textbox', { name: /search apps|search|rechercher/i })
+    .or(launcher.locator('input[placeholder*="Search apps"], input[placeholder*="Search"], input[placeholder*="Rechercher"]'))
+    .first();
+}
+
+function configuredSalesforceAppName(): string {
+  return process.env.SF_APP_NAME?.trim() || DEFAULT_SALESFORCE_APP_NAME;
+}
+
+function exactTextPattern(value: string): RegExp {
+  return new RegExp(`^\\s*${escapeRegex(value)}\\s*$`, 'i');
 }
 
 // Attempts to fill a candidate search input and submit; returns false instead of throwing on unusable candidates.
