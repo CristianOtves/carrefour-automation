@@ -178,15 +178,17 @@ async function deleteBillingAddressAndVerifyOptional(page: Page, addressesSectio
     throw new Error(`Billing delete was blocked: ${billingDeleteOutcome.details}`);
   }
 
+  await openRelatedTab(page);
+  const refreshedAddressesSection = await resolveAddressesRelatedSection(page);
   await expect
-    .poll(async () => await countRowsByPattern(addressesSection, BILLING_PATTERN), {
+    .poll(async () => await countRowsByPattern(refreshedAddressesSection, BILLING_PATTERN), {
       timeout: 30000,
       intervals: [250, 500, 1000, 2000],
       message: 'Waiting for billing row count to decrease after delete.',
     })
     .toBeLessThan(billingBefore);
 
-  const billingAfter = await countRowsByPattern(addressesSection, BILLING_PATTERN);
+  const billingAfter = await countRowsByPattern(refreshedAddressesSection, BILLING_PATTERN);
   const removed = billingAfter < billingBefore;
   pushRow(rows, 'Billing Address Optional', 'Billing can be deleted', removed, `before=${billingBefore}, after=${billingAfter}`);
 
@@ -222,8 +224,8 @@ async function deleteRowViaActionMenu(page: Page, row: Locator, rowType: string)
     };
   }
 
-  const deleteMenuItem = page.getByRole('menuitem', { name: /^Delete$|^Supprimer$/i }).first();
-  if (!(await deleteMenuItem.isVisible().catch(() => false))) {
+  const deleteMenuItem = await waitForDeleteMenuItem(page, 15000);
+  if (!deleteMenuItem) {
     return {
       status: 'blocked',
       details: `${rowType}: delete action not available in menu.`,
@@ -244,20 +246,93 @@ async function deleteRowViaActionMenu(page: Page, row: Locator, rowType: string)
 
   await confirmDelete.click();
 
+  const deleteSuccessMessage = await waitForDeleteSuccessMessage(page, 10000);
+  if (deleteSuccessMessage) {
+    await expect(confirmDelete).toBeHidden({ timeout: 30000 });
+    return { status: 'deleted' };
+  }
+
   const blockedMessage = await waitForBlockingMessage(page, 6000);
   if (blockedMessage) {
     const screenshot = rowType === 'shipping' ? await page.screenshot({ fullPage: true }) : undefined;
-    const closeDialog = page.getByRole('button', { name: /^Close$|^Fermer$/i }).first();
-    if (await closeDialog.isVisible().catch(() => false)) {
-      await closeDialog.click().catch((error) => {
-        console.warn(`deleteRowViaActionMenu: failed to close blocking dialog. Cause: ${String(error)}`);
-      });
-    }
+    await closeBlockingDialogIfPresent(page);
     return { status: 'blocked', details: blockedMessage, screenshot };
   }
 
   await expect(confirmDelete).toBeHidden({ timeout: 30000 });
   return { status: 'deleted' };
+}
+
+// Closes Salesforce blocking dialogs so subsequent account-page locators are not hidden behind a modal.
+async function closeBlockingDialogIfPresent(page: Page): Promise<void> {
+  const closeDialog = page
+    .getByRole('button', { name: /^Close$|^Fermer$|^Cancel and close$|^Annuler et fermer$/i })
+    .first();
+
+  if (await closeDialog.isVisible().catch(() => false)) {
+    await closeDialog.click().catch((error) => {
+      console.warn(`closeBlockingDialogIfPresent: failed to close blocking dialog. Cause: ${String(error)}`);
+    });
+  }
+
+  await expect(page.getByRole('dialog').first()).toBeHidden({ timeout: 10000 }).catch((error) => {
+    console.warn(`closeBlockingDialogIfPresent: blocking dialog remained visible. Cause: ${String(error)}`);
+  });
+}
+
+// Waits for the row action menu to finish loading and expose Delete/Supprimer.
+async function waitForDeleteMenuItem(page: Page, timeoutMs: number): Promise<Locator | null> {
+  const deleteMenuItem = page.getByRole('menuitem', { name: /^Delete$|^Supprimer$/i }).first();
+
+  const found = await expect
+    .poll(
+      async () => deleteMenuItem.isVisible().catch(() => false),
+      {
+        timeout: timeoutMs,
+        intervals: [250, 500, 1000, 2000],
+        message: 'Waiting for row action menu Delete/Supprimer item.',
+      }
+    )
+    .toBeTruthy()
+    .then(() => true)
+    .catch(() => false);
+
+  return found ? deleteMenuItem : null;
+}
+
+// Waits for Salesforce delete success feedback before reading persistent page warnings.
+async function waitForDeleteSuccessMessage(page: Page, timeoutMs: number): Promise<string | null> {
+  const successPattern = /success|was deleted|a ete supprime|a été supprimé/i;
+  const deletedPattern = /deleted|supprim/i;
+  let observed: string | null = null;
+
+  const found = await expect
+    .poll(
+      async () => {
+        const candidates = page.locator('.slds-notify_toast, .toastContent, [role="status"]');
+        const count = await candidates.count().catch(() => 0);
+        for (let i = 0; i < count; i++) {
+          const candidate = candidates.nth(i);
+          if (!(await candidate.isVisible().catch(() => false))) continue;
+          const text = normalizeInline((await candidate.innerText().catch(() => '')).trim());
+          if (successPattern.test(text) && deletedPattern.test(text)) {
+            observed = text;
+            return true;
+          }
+        }
+        return false;
+      },
+      {
+        timeout: timeoutMs,
+        intervals: [250, 500, 1000, 2000],
+        message: 'Waiting for Salesforce delete success toast.',
+      }
+    )
+    .toBeTruthy()
+    .then(() => true)
+    .catch(() => false);
+
+  return found ? observed : null;
 }
 
 // Waits for a blocking message after delete action using bounded polling.
@@ -288,7 +363,7 @@ async function readBlockingMessage(page: Page): Promise<string | null> {
   const successNoisePattern = /success|was deleted|a ete supprime|a été supprimé|saved|enregistr|completes|complètes/i;
 
   const candidates: Locator[] = [
-    page.locator('.slds-notify_toast, .slds-notify_alert, .toastContent, .errorsList, [role="alert"]'),
+    page.locator('.slds-notify_toast, .toastContent, .errorsList'),
     page.getByRole('dialog'),
   ];
 

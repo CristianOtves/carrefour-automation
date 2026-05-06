@@ -114,6 +114,9 @@ jobs:
       - name: "[SETUP] Install Playwright browsers"
         run: npx playwright install --with-deps chromium
 
+      - name: "[VERIFY] Check coding standards guardrails"
+        run: npm run standards:check
+
       - name: "[SETUP] Configure Salesforce environment"
         id: configure_env
         shell: bash
@@ -205,10 +208,24 @@ jobs:
           CUSTOM_CMD="${{ inputs.custom_test_command || github.event.client_payload.custom_test_command || '' }}"
 
           if [[ -n "${CUSTOM_CMD}" ]]; then
-            echo "command=${CUSTOM_CMD}" >> "$GITHUB_OUTPUT"
-            echo "Resolved command (custom): ${CUSTOM_CMD}"
+            if [[ "${CUSTOM_CMD}" != npx\ playwright\ test* ]]; then
+              echo "custom_test_command must start with: npx playwright test" >&2
+              exit 1
+            fi
+            if [[ "${CUSTOM_CMD}" =~ [\;\&\|\`\<\>\$] ]]; then
+              echo "custom_test_command cannot contain shell control/metacharacters." >&2
+              exit 1
+            fi
+            CUSTOM_ARGS="${CUSTOM_CMD#npx playwright test}"
+            CUSTOM_ARGS="${CUSTOM_ARGS#"${CUSTOM_ARGS%%[![:space:]]*}"}"
+            echo "run_mode=custom-command" >> "$GITHUB_OUTPUT"
+            echo "custom_args=${CUSTOM_ARGS}" >> "$GITHUB_OUTPUT"
+            echo "Resolved command (custom): npx playwright test ${CUSTOM_ARGS}"
             exit 0
           fi
+
+          echo "run_mode=${MODE}" >> "$GITHUB_OUTPUT"
+          echo "selector=${SELECTOR}" >> "$GITHUB_OUTPUT"
 
           case "${MODE}" in
             all)
@@ -230,9 +247,12 @@ jobs:
                 echo "No spec files matched selector: ${SELECTOR}" >&2
                 exit 1
               fi
-              # printf '%q' shell-escapes each path so & and other special chars
-              # in file names are not misinterpreted when the command is eval-ed.
-              CMD="npx playwright test $(printf '%q ' "${SPEC_FILES[@]}")"
+              {
+                echo "spec_files<<EOF"
+                printf '%s\n' "${SPEC_FILES[@]}"
+                echo "EOF"
+              } >> "$GITHUB_OUTPUT"
+              CMD="npx playwright test ${SPEC_FILES[*]}"
               ;;
             custom)
               if [[ -z "${SELECTOR}" ]]; then
@@ -270,20 +290,59 @@ jobs:
           SLOW_MO: "0"
           DOTENV_CONFIG_QUIET: "true"
           PW_WORKERS: ${{ inputs.workers || github.event.client_payload.workers || '1' }}
+          RUN_MODE: ${{ steps.resolve_command.outputs.run_mode }}
+          SELECTOR: ${{ steps.resolve_command.outputs.selector }}
+          SPEC_FILES: ${{ steps.resolve_command.outputs.spec_files }}
+          CUSTOM_ARGS: ${{ steps.resolve_command.outputs.custom_args }}
         run: |
           set -euo pipefail
-          CMD="${{ steps.resolve_command.outputs.command }}"
-          if [[ -z "${CMD}" ]]; then
-            echo "Resolved command is empty. Failing to avoid a false-success run." >&2
-            exit 1
-          fi
+          CMD=(npx playwright test)
 
-          if [[ "${CMD}" != *"--workers"* ]]; then
-            CMD="${CMD} --workers=${PW_WORKERS}"
-          fi
+          case "${RUN_MODE}" in
+            all)
+              ;;
+            smoke)
+              CMD+=(--grep "@smoke")
+              ;;
+            regression)
+              CMD+=(--grep "@regression")
+              ;;
+            custom)
+              CMD+=(--grep "${SELECTOR}")
+              ;;
+            epic|story)
+              while IFS= read -r spec_file; do
+                [[ -n "${spec_file}" ]] && CMD+=("${spec_file}")
+              done <<< "${SPEC_FILES}"
+              ;;
+            custom-command)
+              if [[ -n "${CUSTOM_ARGS}" ]]; then
+                read -r -a EXTRA_ARGS <<< "${CUSTOM_ARGS}"
+                CMD+=("${EXTRA_ARGS[@]}")
+              fi
+              ;;
+            *)
+              echo "Unsupported resolved run mode: ${RUN_MODE}" >&2
+              exit 1
+              ;;
+          esac
 
-          echo "Executing: ${CMD}"
-          eval "${CMD} --quiet"
+          has_workers=false
+          for arg in "${CMD[@]}"; do
+            if [[ "${arg}" == --workers || "${arg}" == --workers=* ]]; then
+              has_workers=true
+              break
+            fi
+          done
+          if [[ "${has_workers}" == false ]]; then
+            CMD+=("--workers=${PW_WORKERS}")
+          fi
+          CMD+=(--quiet)
+
+          printf 'Executing:'
+          printf ' %q' "${CMD[@]}"
+          printf '\n'
+          "${CMD[@]}"
 
       - name: "[COLLECT RESULTS] Print test hierarchy summary"
         if: ${{ always() }}
@@ -373,3 +432,10 @@ jobs:
           echo ""
           echo "Environment: ${{ steps.configure_env.outputs.resolved_env }}"
           echo "================================================================="
+
+      - name: "[COMPLETE] Fail workflow when Playwright failed"
+        if: ${{ always() && steps.run_tests.outcome == 'failure' }}
+        shell: bash
+        run: |
+          echo "Playwright tests failed. The report was published, and the workflow will now fail."
+          exit 1

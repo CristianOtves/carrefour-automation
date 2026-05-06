@@ -2,10 +2,10 @@ import { test } from '../../src/fixtures/test-fixtures';
 import { createBddSteps } from './support/bdd-steps.util';
 import { createRegistrationScenario } from './support/business-workflows.util';
 
-test.describe('Guest Registration To Salesforce', () => {
+test.describe('Guest Restrictive Registration To Salesforce', () => {
   test.describe.configure({ timeout: 5 * 60 * 1000 });
 
-  test('E2E registration to Salesforce verification', async ({
+  test('E2E restrictive registration to Salesforce verification', async ({
     page,
     homePage,
     authPage,
@@ -26,13 +26,14 @@ test.describe('Guest Registration To Salesforce', () => {
       registrationReviewPage,
       guestRegistrationData,
     });
+    const restrictiveStore = 'AGEN';
 
-    await Given('a guest user starts account registration', async () => {
+    await Given('a guest user starts restrictive account registration', async () => {
       await scenario.startGuestRegistration();
     });
 
-    await When('the user submits registration details', async () => {
-      await scenario.submitGuestRegistration();
+    await When('the user submits account and company details with AGEN store', async () => {
+      await scenario.submitGuestRegistration({ preferredStore: restrictiveStore });
     });
 
     await And('registration data is persisted for traceability', async () => {
@@ -48,7 +49,15 @@ test.describe('Guest Registration To Salesforce', () => {
     });
 
     await Then('Salesforce account and associated contact match submitted values', async () => {
-      await scenario.verifyRegistrationInSalesforce();
+      await scenario.verifyRegistrationInSalesforce(restrictiveStore);
+    });
+
+    await And('restrictive Salesforce fields match expected values', async () => {
+      await scenario.verifyRestrictiveSalesforceFields();
+    });
+
+    await And('the restrictive store delivery-contact user is visible', async () => {
+      await scenario.verifyRestrictiveStoreDeliveryContactVisible(restrictiveStore);
     });
 
     await And('the verification report contains no mismatches', async () => {
@@ -56,4 +65,3 @@ test.describe('Guest Registration To Salesforce', () => {
     });
   });
 });
-

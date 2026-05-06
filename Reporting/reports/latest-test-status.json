@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-04-27T13:18:27.132Z",
-  "runId": "run-1777295839928",
+  "generatedAt": "2026-05-06T06:14:23.162Z",
+  "runId": "run-1778046730436",
   "epics": [
     {
       "epic": "auth.setup.ts",
@@ -13,9 +13,10 @@
               "latest": {
                 "status": "PASS",
                 "failureReason": "",
-                "updatedAt": "2026-04-27T12:09:51.550Z",
-                "runId": "run-1777290926027",
-                "durationMs": 4170
+                "failedStep": "",
+                "updatedAt": "2026-05-06T06:14:23.162Z",
+                "runId": "run-1778046730436",
+                "durationMs": 6188
               }
             }
           ]
@@ -33,9 +34,10 @@
               "latest": {
                 "status": "PASS",
                 "failureReason": "",
-                "updatedAt": "2026-04-27T12:09:51.550Z",
-                "runId": "run-1777290926027",
-                "durationMs": 55622
+                "failedStep": "",
+                "updatedAt": "2026-05-06T06:14:23.162Z",
+                "runId": "run-1778046730436",
+                "durationMs": 99340
               }
             }
           ]
@@ -48,9 +50,10 @@
               "latest": {
                 "status": "PASS",
                 "failureReason": "",
-                "updatedAt": "2026-04-27T12:09:51.550Z",
-                "runId": "run-1777290926027",
-                "durationMs": 88128
+                "failedStep": "",
+                "updatedAt": "2026-05-06T06:14:23.162Z",
+                "runId": "run-1778046730436",
+                "durationMs": 120506
               }
             }
           ]
@@ -63,9 +66,10 @@
               "latest": {
                 "status": "PASS",
                 "failureReason": "",
-                "updatedAt": "2026-04-27T12:09:51.550Z",
-                "runId": "run-1777290926027",
-                "durationMs": 127362
+                "failedStep": "",
+                "updatedAt": "2026-05-06T06:14:23.162Z",
+                "runId": "run-1778046730436",
+                "durationMs": 147438
               }
             }
           ]
@@ -78,9 +82,10 @@
               "latest": {
                 "status": "PASS",
                 "failureReason": "",
-                "updatedAt": "2026-04-27T12:09:51.550Z",
-                "runId": "run-1777290926027",
-                "durationMs": 97355
+                "failedStep": "",
+                "updatedAt": "2026-05-06T06:14:23.162Z",
+                "runId": "run-1778046730436",
+                "durationMs": 188584
               }
             }
           ]
@@ -93,9 +98,26 @@
               "latest": {
                 "status": "PASS",
                 "failureReason": "",
-                "updatedAt": "2026-04-27T12:09:51.550Z",
-                "runId": "run-1777290926027",
-                "durationMs": 122850
+                "failedStep": "",
+                "updatedAt": "2026-05-06T06:14:23.162Z",
+                "runId": "run-1778046730436",
+                "durationMs": 172586
+              }
+            }
+          ]
+        },
+        {
+          "specFile": "registration-restrictive-to-sf-e2e.spec.ts",
+          "tests": [
+            {
+              "testName": "E2E restrictive registration to Salesforce verification",
+              "latest": {
+                "status": "PASS",
+                "failureReason": "",
+                "failedStep": "",
+                "updatedAt": "2026-05-06T06:14:23.162Z",
+                "runId": "run-1778046730436",
+                "durationMs": 184752
               }
             }
           ]
@@ -108,9 +130,10 @@
               "latest": {
                 "status": "PASS",
                 "failureReason": "",
-                "updatedAt": "2026-04-27T12:09:51.550Z",
-                "runId": "run-1777290926027",
-                "durationMs": 115012
+                "failedStep": "",
+                "updatedAt": "2026-05-06T06:14:23.162Z",
+                "runId": "run-1778046730436",
+                "durationMs": 167364
               }
             }
           ]
@@ -123,9 +146,9 @@
               "latest": {
                 "status": "PASS",
                 "failureReason": "",
-                "updatedAt": "2026-04-27T12:09:51.550Z",
-                "runId": "run-1777290926027",
-                "durationMs": 102130
+                "updatedAt": "2026-05-06T05:28:30.259Z",
+                "runId": "run-1778044050300",
+                "durationMs": 103079
               }
             }
           ]
@@ -138,9 +161,10 @@
               "latest": {
                 "status": "PASS",
                 "failureReason": "",
-                "updatedAt": "2026-04-27T12:09:51.550Z",
-                "runId": "run-1777290926027",
-                "durationMs": 148867
+                "failedStep": "",
+                "updatedAt": "2026-05-06T06:14:23.162Z",
+                "runId": "run-1778046730436",
+                "durationMs": 240274
               }
             }
           ]

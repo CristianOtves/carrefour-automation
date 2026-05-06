@@ -654,11 +654,200 @@ test.afterEach(async ({ page }, testInfo) => {
 await Then('cases are grouped by age', () => reportApi.assertGroupedByAgingBucket(...));
 ```
 
+### RULE-033 Handle Lightning Re-renders Safely
+- Priority: `P0`
+- Context: `src/pages`, `tests`
+- DO: Re-resolve locators after Lightning navigation, save, tab switches, and modal transitions.
+- DON'T: Keep ElementHandle-like assumptions across Salesforce re-renders.
+- Detection Patterns:
+    - Storing resolved element handles or values before a save/navigation and acting on them afterwards.
+    - Reading a field once, clicking save, then asserting the old locator/value without re-query.
+- Transform Example:
+```typescript
+// DON'T
+const statusText = await status.innerText();
+await saveButton.click();
+expect(statusText).toBe('Prospect');
+
+// DO
+await saveButton.click();
+await expect(page.getByText(/^Prospect$/i).first()).toBeVisible();
+```
+
+### RULE-034 Always Assert Toast Outcomes
+- Priority: `P0`
+- Context: `src/pages`, `tests`
+- DO: Assert success or expected blocking/error toasts after save/submit/delete actions.
+- DON'T: Click a mutating action and continue without verifying the outcome.
+- Detection Patterns:
+    - `click()` on buttons named Save/Submit/Delete/Activate followed by navigation or field assertions only.
+    - Save helpers returning before checking toast, dialog, or persisted field state.
+- Transform Example:
+```typescript
+// DON'T
+await saveButton.click();
+
+// DO
+await saveButton.click();
+await expect(page.getByText(/saved|enregistr/i).first()).toBeVisible();
+```
+
+### RULE-035 Console App Tab Awareness
+- Priority: `P1`
+- Context: `src/pages`, `tests`
+- DO: Resolve and use the active Salesforce page/tab after actions that can open console subtabs or new pages.
+- DON'T: Assume the original `page` is still the active work surface after login-as, record open, or console navigation.
+- Detection Patterns:
+    - Calling assertions on the original page immediately after actions known to create a new page/tab.
+    - Ignoring `context.pages()` after login-as or console-subtab flows.
+- Transform Example:
+```typescript
+// DON'T
+await loginAs.click();
+await expect(page.getByText(/Logged in as/i)).toBeVisible();
+
+// DO
+await loginAs.click();
+const activePage = await resolveActiveSalesforcePageFromRoot(page, sfHomeUrl);
+await expect(activePage.getByText(/Logged in as/i)).toBeVisible();
+```
+
+### RULE-036 Avoid Dynamic Salesforce IDs
+- Priority: `P0`
+- Context: `src/pages`, `tests`
+- DO: Anchor selectors on roles, labels, stable record URLs, object API names, and visible business text.
+- DON'T: Select by dynamic Lightning ids such as generated tab ids, component ids, or opaque DOM ids.
+- Detection Patterns:
+    - Selectors like `#tab-*`, `[id^="brandBand_"]`, or generated `aura:id`/LWC ids.
+    - Tests depending on a specific Salesforce 15/18-character record id unless the test created it.
+- Transform Example:
+```typescript
+// DON'T
+page.locator('#tab-3');
+
+// DO
+page.getByRole('tab', { name: /Details|Détails/i });
+```
+
+### RULE-037 Stable Record Navigation
+- Priority: `P1`
+- Context: `src/pages`, `tests`
+- DO: Navigate to records using stable search criteria, object routes, or returned record ids from owned test data.
+- DON'T: Depend on recently viewed lists, current tab order, or manually prepared records.
+- Detection Patterns:
+    - Opening the first row from Recent without filtering/searching.
+    - Navigating to hardcoded records that the test did not create or explicitly own.
+- Transform Example:
+```typescript
+// DON'T
+await page.getByRole('link', { name: /Recently Viewed/i }).click();
+await page.locator('tbody tr a').first().click();
+
+// DO
+await searchAndOpenAccount(page, expectedName, expectedSiret);
+```
+
+### RULE-038 Guard Against Silent Iframe Reloads
+- Priority: `P1`
+- Context: `src/pages`, `tests`
+- DO: Use `frameLocator` for iframe-hosted UI and re-check readiness after iframe-triggered actions.
+- DON'T: Cache resolved frame objects across submit/save/reload boundaries.
+- Detection Patterns:
+    - Iterating `page.frames()` once and reusing the resolved frame after a click that can reload the iframe.
+    - Storing `Frame` fields on page objects.
+- Transform Example:
+```typescript
+// DON'T
+const frame = page.frames().find((f) => /vfFrame/.test(f.url()));
+await frame!.getByRole('button', { name: 'Save' }).click();
+
+// DO
+const frame = page.frameLocator('iframe[name^="vfFrame"]');
+await frame.getByRole('button', { name: 'Save' }).click();
+await expect(frame.getByText(/saved/i)).toBeVisible();
+```
+
+### RULE-039 Avoid SLDS Utility Class Anchoring
+- Priority: `P1`
+- Context: `src/pages`
+- DO: Prefer roles, labels, text, object routes, and scoped structural selectors before SLDS classes.
+- DON'T: Use SLDS utility classes as primary anchors for business-critical assertions.
+- Detection Patterns:
+    - Selectors anchored on `.slds-var-*`, spacing/display classes, or purely presentational SLDS classes.
+    - Business assertions using SLDS class chains without a role/text/label scope.
+- Transform Example:
+```typescript
+// DON'T
+page.locator('.slds-var-m-bottom_small.slds-show');
+
+// DO
+page.getByRole('button', { name: /Filters/i });
+```
+
+### RULE-040 Control Org Time Dependencies
+- Priority: `P0`
+- Context: `tests`, `fixtures`, `src/requests`
+- DO: Pass clock-sensitive inputs explicitly or derive them from a configurable test clock.
+- DON'T: Build expected business values from the live local clock without an override.
+- Detection Patterns:
+    - `new Date()` used for expected Salesforce values.
+    - Date ranges whose meaning changes by timezone, org locale, or execution time.
+- Transform Example:
+```typescript
+// DON'T
+const expectedDate = new Date().toLocaleDateString('fr-FR');
+
+// DO
+const expectedDate = getControlledBusinessDate(process.env.TEST_BUSINESS_DATE);
+```
+
+### RULE-041 Avoid networkidle For Readiness
+- Priority: `P0`
+- Context: `src/pages`, `tests`
+- DO: Wait for user-visible readiness: URL, role, label, toast, spinner hidden, or specific data rendered.
+- DON'T: Use `networkidle` as a proxy for Salesforce/SPA readiness.
+- Detection Patterns:
+    - `waitUntil: 'networkidle'`
+    - `page.waitForLoadState('networkidle')`
+- Transform Example:
+```typescript
+// DON'T
+await page.goto(url, { waitUntil: 'networkidle' });
+
+// DO
+await page.goto(url, { waitUntil: 'domcontentloaded' });
+await expect(page.getByRole('navigation', { name: /Global Header/i })).toBeVisible();
+```
+
+### RULE-042 Defensive Handling Of Virtualized Lists
+- Priority: `P1`
+- Context: `src/pages`
+- DO: Search/filter virtualized Salesforce lists or scroll with bounded, observable stopping conditions.
+- DON'T: Assume `count()` represents all records in a virtualized table/list.
+- Detection Patterns:
+    - Assertions that rely on all rows being present after `locator('tbody tr').count()`.
+    - Unbounded scrolling until a row appears.
+- Transform Example:
+```typescript
+// DON'T
+expect(await page.locator('tbody tr').count()).toBeGreaterThan(100);
+
+// DO
+await listSearch.fill(expectedRecord);
+await listSearch.press('Enter');
+await expect(page.getByRole('link', { name: expectedRecord })).toBeVisible();
+```
+
 ## Enforcement Notes
 
 - `P0` and `P1` violations should fail PR checks unless explicitly waived.
 - Waivers must include: Rule ID, justification, and expiration date.
 - Auto-fixes should preserve behavior and improve determinism/readability.
+
+## Project Exceptions
+
+- `RULE-031`: Success-path screenshots are allowed when they are explicit business evidence for client-facing reports, such as activation/rejection/address-rule proof. These captures should stay narrowly scoped where possible and must not replace failure-only Playwright trace/screenshot/video settings.
+- `RULE-039`: SLDS classes are allowed only as scoped Salesforce fallbacks after role/text/label/object-route selectors have been tried. Any SLDS fallback should be paired with a business label, role, or containing record section so cosmetic class changes are less likely to break tests.
 
 ## References
 

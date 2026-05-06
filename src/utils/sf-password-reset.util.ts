@@ -301,53 +301,67 @@ async function openCustomerUserFromContactIfPossible(page: Page): Promise<Page> 
     return page;
   }
 
-  const viewCustomerCandidates = [
+  const viewCustomerCandidates = () => [
     page.getByRole('button', { name: /Afficher l'utilisateur client|Afficher utilisateur client|View Customer User/i }).first(),
     page.getByRole('link', { name: /Afficher l'utilisateur client|Afficher utilisateur client|View Customer User/i }).first(),
     page.locator('button, a').filter({ hasText: /Afficher l'utilisateur client|Afficher utilisateur client|View Customer User/i }).first(),
   ];
 
-  for (const candidate of viewCustomerCandidates) {
-    if (await candidate.isVisible().catch(() => false)) {
-      const popupPromise = optionalOnTimeout('Optional customer-user popup did not open before timeout', () =>
-        page.context().waitForEvent('page', { timeout: 5000 })
-      );
-      await candidate.click();
-
-      const popupPage = await popupPromise;
-      if (popupPage) {
-        await warnOnFailure(`Customer-user popup did not reach domcontentloaded. URL: ${popupPage.url()}`, () =>
-          popupPage.waitForLoadState('domcontentloaded')
-        );
-        const popupUrl = popupPage.url();
-        if (/\/lightning\/setup\//i.test(popupUrl)) {
-          await warnOnFailure(`Failed to close setup popup after View Customer User. URL: ${popupUrl}`, () =>
-            popupPage.close()
-          );
-          await waitForUserContextToSettle(page);
-          return pickBestNonSetupPage(page);
-        }
-        await waitForUserContextToSettle(popupPage);
-        return popupPage;
-      }
-
-      await waitForUserContextToSettle(page);
-
-      return pickBestNonSetupPage(page);
+  let viewCustomerAction: Locator | null = null;
+  await pollUntil(
+    async () => {
+      if (await openRelatedUserLinkIfPossible(page)) return true;
+      viewCustomerAction = await firstVisible(...viewCustomerCandidates());
+      return Boolean(viewCustomerAction);
+    },
+    {
+      timeout: 15000,
+      intervals: [250, 500, 1000, 2000],
+      message: 'Waiting for RelatedUser or View Customer User action on Contact page.',
     }
+  );
+
+  if (viewCustomerAction) {
+    const popupPromise = optionalOnTimeout('Optional customer-user popup did not open before timeout', () =>
+      page.context().waitForEvent('page', { timeout: 5000 })
+    );
+    await viewCustomerAction.click();
+
+    const popupPage = await popupPromise;
+    if (popupPage) {
+      await warnOnFailure(`Customer-user popup did not reach domcontentloaded. URL: ${popupPage.url()}`, () =>
+        popupPage.waitForLoadState('domcontentloaded')
+      );
+      const popupUrl = popupPage.url();
+      if (/\/lightning\/setup\//i.test(popupUrl)) {
+        await warnOnFailure(`Failed to close setup popup after View Customer User. URL: ${popupUrl}`, () =>
+          popupPage.close()
+        );
+        await waitForUserContextToSettle(page);
+        return pickBestNonSetupPage(page);
+      }
+      await waitForUserContextToSettle(popupPage);
+      return popupPage;
+    }
+
+    await waitForUserContextToSettle(page);
+    return pickBestNonSetupPage(page);
   }
 
   throw new Error('View Customer User/Afficher l\'utilisateur client action is not visible on Contact page.');
 }
 
 async function openRelatedUserLinkIfPossible(page: Page): Promise<boolean> {
-  const relatedUserLink = page
-    .getByRole('listitem')
-    .filter({ hasText: /RelatedUser/i })
-    .locator('a[href*="/lightning/r/User/"], a[href*="/lightning/r/005"]')
-    .first();
+  const relatedUserLink = await firstVisible(
+    page
+      .locator('[role="listitem"], li, .slds-form-element, .slds-item, div')
+      .filter({ has: page.getByText(/^RelatedUser$/i) })
+      .locator('a[href*="/lightning/r/User/"], a[href*="/lightning/r/005"]')
+      .first(),
+    page.locator('a[href*="/lightning/r/User/"], a[href*="/lightning/r/005"]').filter({ hasText: /.+/ }).first()
+  );
 
-  if (!(await relatedUserLink.isVisible().catch(() => false))) return false;
+  if (!relatedUserLink) return false;
 
   const href = await relatedUserLink.getAttribute('href');
   if (href) {
@@ -706,7 +720,7 @@ export async function logoutFromFront(page: Page): Promise<void> {
   if (!logoutControl) {
     const profileMenu = await pickVisible(
       page.getByRole('button', { name: /Profil utilisateur|Profile|Mon compte|Compte/i }).first(),
-      page.locator('button').filter({ hasText: /Profil utilisateur|Profile|Mon compte|Compte/i }).first()
+      page.getByText(/Profil utilisateur|Profile|Mon compte|Compte/i).first()
     );
     await profileMenu.click();
     logoutControl = await waitForFirstVisible(

@@ -1,4 +1,7 @@
 import { type Page } from '@playwright/test';
+import type { RegistrationAccountData } from '../../../src/pages/registration-account.page';
+import type { RegistrationCompanyData } from '../../../src/pages/registration-company.page';
+import type { RegistrationContactData } from '../../../src/pages/registration-contact.page';
 import {
   openFirstAssociatedContact,
   updateAccountFieldsAndVerify,
@@ -17,6 +20,7 @@ import {
   closeAppLauncherIfOpen,
   ensureAuthenticated,
   searchAndOpenAccount,
+  searchAndOpenContactByEmail,
   type VerificationRow,
 } from '../../../src/utils/sf-registration-verification.util';
 import {
@@ -46,6 +50,7 @@ import {
 import {
   activateBuyerAsStoreDeliveryUser,
   rejectAccountAsStoreDeliveryUser,
+  verifyStoreDeliveryContactUserVisible,
 } from '../../../src/utils/sf-restrictive-registration.util';
 import {
   applyNewPasswordFromResetPage,
@@ -82,20 +87,20 @@ type RegistrationPages = {
   };
   registrationAccountPage: {
     selectLegalForm(): Promise<void>;
-    fillAccountDetails(input: any): Promise<void>;
+    fillAccountDetails(input: RegistrationAccountData): Promise<void>;
     clickNext(): Promise<void>;
   };
   registrationCompanyPage: {
-    completeCompanyStep(input: any): Promise<void>;
+    fillCompanyStep(input: RegistrationCompanyData): Promise<void>;
     clickNext(): Promise<void>;
   };
   registrationContactPage: {
-    completeContactStep(input: any): Promise<void>;
+    fillContactStep(input: RegistrationContactData): Promise<void>;
   };
   registrationReviewPage: {
     setNoMarketingConsent(): Promise<void>;
-    acceptTermsAndSubmit(): Promise<void>;
-    verifySuccessAndReturnHome(): Promise<void>;
+    submitRegistrationWithAcceptedTerms(): Promise<void>;
+    assertSuccessAndReturnHome(): Promise<void>;
   };
 };
 
@@ -168,7 +173,7 @@ export function createRegistrationScenario(fixtures: RegistrationScenarioFixture
   const rows: VerificationRow[] = [];
   const registrationPages = registrationPagesFrom(fixtures);
   let accountRecordUrl = '';
-  let loginAsPage = fixtures.page;
+  let loginAsPage: Page | null = null;
 
   return {
     startGuestRegistration: () => openGuestRegistration(registrationPages),
@@ -179,6 +184,7 @@ export function createRegistrationScenario(fixtures: RegistrationScenarioFixture
     openCreatedAccount: () => openCreatedAccount(fixtures.page, trace),
     openCreatedAccountAndRememberUrl: async () => {
       accountRecordUrl = await openCreatedAccountAndRememberUrl(fixtures.page, trace);
+      return accountRecordUrl;
     },
     verifyRegistrationInSalesforce: (cityOrStore?: string) =>
       verifyRegistrationInSalesforce(fixtures.page, trace, rows, cityOrStore),
@@ -209,25 +215,46 @@ export function createRegistrationScenario(fixtures: RegistrationScenarioFixture
       await attachAddressRuleEvidence(artifacts);
     },
     verifyRestrictiveSalesforceFields: () => assertRestrictiveAccountDetails(fixtures.page, rows),
-    activateBuyerAsStoreDeliveryUser: async (storeName: string) => {
+    verifyRestrictiveStoreDeliveryContactVisible: async (storeName: string) => {
+      const result = await verifyStoreDeliveryContactUserVisible(fixtures.page, storeName);
+      await attachPng('magasin-restrictif-creation-client-checked.png', result.restrictifCreationClientScreenshot);
+      await attachPng('magasin-delivery-contact-user-visible.png', result.contactsScreenshot);
+      rows.push({
+        field: 'Store delivery-contact user',
+        entered: `Visible for ${storeName}`,
+        observed: result.employeeName,
+        status: 'MATCH',
+      });
+    },
+    activateBuyerAsStoreDeliveryUser: async (
+      storeName: string,
+      rememberedAccountRecordUrl = requireRememberedAccountRecordUrl(accountRecordUrl)
+    ) => {
       const activationResult = await activateBuyerAsStoreDeliveryUser(fixtures.page, {
         storeName,
-        accountRecordUrl,
+        accountRecordUrl: rememberedAccountRecordUrl,
       });
       loginAsPage = activationResult.sfPage;
       await attachBuyerActivationEvidence(activationResult);
+      return loginAsPage;
     },
-    rejectAccountAsStoreDeliveryUser: async (storeName: string) => {
+    rejectAccountAsStoreDeliveryUser: async (
+      storeName: string,
+      rememberedAccountRecordUrl = requireRememberedAccountRecordUrl(accountRecordUrl)
+    ) => {
       const rejectionResult = await rejectAccountAsStoreDeliveryUser(fixtures.page, {
         storeName,
-        accountRecordUrl,
+        accountRecordUrl: rememberedAccountRecordUrl,
       });
       loginAsPage = rejectionResult.sfPage;
       await attachRejectionEvidence(rejectionResult);
+      return loginAsPage;
     },
-    verifyPostBuyerActivationAccountDetails: () => assertPostBuyerActivationAccountDetails(loginAsPage, rows),
-    verifyPostRejectAccountDetails: () => assertPostRejectAccountDetails(loginAsPage, rows),
-    closeLoginAsSession: () => logoutLoginAsSession(loginAsPage),
+    verifyPostBuyerActivationAccountDetails: (sfPage = requireLoginAsPage(loginAsPage, 'buyer activation')) =>
+      assertPostBuyerActivationAccountDetails(sfPage, rows),
+    verifyPostRejectAccountDetails: (sfPage = requireLoginAsPage(loginAsPage, 'account rejection')) =>
+      assertPostRejectAccountDetails(sfPage, rows),
+    closeLoginAsSession: (sfPage = loginAsPage ?? fixtures.page) => logoutLoginAsSession(sfPage),
     completeVerification: () => completeVerification(rows),
   };
 }
@@ -275,8 +302,8 @@ export function createPasswordResetScenario(fixtures: PasswordResetScenarioFixtu
     persistRegistrationTrace: () => persistRegistrationTrace(trace),
     authenticateToSalesforce: () => authenticateToSalesforce(fixtures.page),
     openCreatedContactInSalesforce: async () => {
-      await openCreatedAccount(fixtures.page, trace);
-      await openCreatedContactFromAccount(fixtures.page, createdContactEmail);
+      await searchAndOpenContactByEmail(fixtures.page, createdContactEmail);
+      await assertCurrentContactEmail(fixtures.page, createdContactEmail);
     },
     triggerBoPasswordReset: async () => {
       resetFlowStartedAt = markResetEmailWindow();
@@ -286,8 +313,10 @@ export function createPasswordResetScenario(fixtures: PasswordResetScenarioFixtu
     },
     retrieveResetLink: async () => {
       resetLink = await retrieveResetLink(resetFlowStartedAt, config, contactEmail);
+      return resetLink;
     },
-    applyResetPasswordAndVerifyFront: () => applyResetPasswordAndVerifyFront(activePage, resetLink, config),
+    applyResetPasswordAndVerifyFront: (retrievedResetLink = requireResetLink(resetLink)) =>
+      applyResetPasswordAndVerifyFront(activePage, retrievedResetLink, config),
     verifyFrontLoginWithResetPassword: () => verifyFrontLoginWithResetPassword(activePage, contactEmail, config),
   };
 }
@@ -330,13 +359,13 @@ export async function submitGuestRegistration(
   });
   await pages.registrationAccountPage.clickNext();
 
-  await pages.registrationCompanyPage.completeCompanyStep(data.company);
+  await pages.registrationCompanyPage.fillCompanyStep(data.company);
   await pages.registrationCompanyPage.clickNext();
 
-  await pages.registrationContactPage.completeContactStep(data.contact);
+  await pages.registrationContactPage.fillContactStep(data.contact);
   await pages.registrationReviewPage.setNoMarketingConsent();
-  await pages.registrationReviewPage.acceptTermsAndSubmit();
-  await pages.registrationReviewPage.verifySuccessAndReturnHome();
+  await pages.registrationReviewPage.submitRegistrationWithAcceptedTerms();
+  await pages.registrationReviewPage.assertSuccessAndReturnHome();
 }
 
 // Persists created registration data for report/debug traceability.
@@ -445,6 +474,7 @@ export async function openStoreResponsibleUserInSalesforce(page: Page, store: st
   const sfHomeUrl = requireEnv('SF_HOME_URL');
   await ensureAuthenticated(page, sfHomeUrl);
   const sfPage = await resolveActiveSalesforcePageFromRoot(page, sfHomeUrl);
+  await ensureStandardLightningApp(sfPage, sfHomeUrl);
   await waitForLightningShellReady(sfPage);
   await closeAppLauncherIfOpen(sfPage);
   await openMagasinsTab(sfPage);
@@ -458,6 +488,7 @@ export async function openMatchingContactRequestNotification(page: Page, input: 
   let sfPage = await openCurrentUserDetail(page);
   sfPage = await clickLoginAsCurrentUserRecord(sfPage);
   sfPage = await waitForLoginAsSession(sfPage, 60000);
+  await ensureStandardLightningApp(sfPage, requireEnv('SF_HOME_URL'));
   await waitForLightningShellReady(sfPage);
 
   await openContactRequestFromNotifications(
@@ -466,6 +497,13 @@ export async function openMatchingContactRequestNotification(page: Page, input: 
     new RegExp(escapeRegex(input.subject), 'i')
   );
   return sfPage;
+}
+
+// Login-as can initially land in Setup/recsession; normalize before using app-shell controls.
+async function ensureStandardLightningApp(page: Page, sfHomeUrl: string): Promise<void> {
+  if (/salesforce-setup\.com|\/lightning\/setup\/|\/visualforce\/recsession/i.test(page.url())) {
+    await page.goto(sfHomeUrl, { waitUntil: 'domcontentloaded' });
+  }
 }
 
 // Verifies all displayed Message client fields against submitted contact-request data.
@@ -610,6 +648,34 @@ function requireAccountContactUpdateData(fixtures: RegistrationScenarioFixtures)
     throw new Error('Account/contact update data fixture is required for this scenario step.');
   }
   return fixtures.accountContactUpdateData;
+}
+
+// Fails fast when a restrictive login-as step is called before the account URL is captured.
+function requireRememberedAccountRecordUrl(accountRecordUrl: string): string {
+  if (!accountRecordUrl) {
+    throw new Error(
+      'Account record URL is required for restrictive login-as flow. Call openCreatedAccountAndRememberUrl() first, or pass the URL explicitly.'
+    );
+  }
+  return accountRecordUrl;
+}
+
+// Fails fast when post login-as assertions run before activation/rejection opened the login-as page.
+function requireLoginAsPage(page: Page | null, context: string): Page {
+  if (!page) {
+    throw new Error(
+      `Login-as Salesforce page is required for ${context} verification. Run the matching login-as action first, or pass the page explicitly.`
+    );
+  }
+  return page;
+}
+
+// Fails fast when the reset page action is called before the reset link was retrieved.
+function requireResetLink(resetLink: string): string {
+  if (!resetLink) {
+    throw new Error('Reset link is required. Call retrieveResetLink() first, or pass the reset link explicitly.');
+  }
+  return resetLink;
 }
 
 export { attachPng };

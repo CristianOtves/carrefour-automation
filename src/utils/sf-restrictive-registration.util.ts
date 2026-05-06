@@ -10,6 +10,7 @@ import { closeAppLauncherIfOpen, gotoWithAbortRecovery } from './sf-registration
 import { escapeRegex } from './random.util';
 import { normalizeInline } from './text.util';
 import { warnOnFailure } from './soft-failure.util';
+import { delay } from './wait.util';
 
 export type RestrictiveBuyerActivationInput = {
   storeName: string;
@@ -32,6 +33,12 @@ export type RestrictiveRejectionResult = RestrictiveStoreUserAccountSessionResul
   afterRejectScreenshot: Buffer;
 };
 
+export type RestrictiveStoreDeliveryContactResult = {
+  employeeName: string;
+  restrictifCreationClientScreenshot: Buffer;
+  contactsScreenshot: Buffer;
+};
+
 // Opens account context as the single store employee flagged to receive delivery emails.
 export async function openAccountAsStoreDeliveryUser(
   page: Page,
@@ -47,6 +54,9 @@ export async function openAccountAsStoreDeliveryUser(
   });
   sfPage = await clickLoginAsCurrentUserRecord(sfPage);
   sfPage = await waitForLoginAsSession(sfPage, 60000);
+  if (/salesforce-setup\.com|\/lightning\/setup\/|\/visualforce\/recsession/i.test(sfPage.url())) {
+    await gotoWithAbortRecovery(sfPage, input.accountRecordUrl);
+  }
   await waitForLightningShellReady(sfPage);
 
   await assertLoggedInAs(sfPage, employeeName);
@@ -104,6 +114,25 @@ export async function openStoreByName(page: Page, storeName: string): Promise<vo
   await waitForUrlIfPossible(page, /\/lightning\/r\/Magasin__c\//i, 30000, 'openStoreByName');
 }
 
+// Verifies the restrictive store has a visible delivery-email contact user without entering login-as mode.
+export async function verifyStoreDeliveryContactUserVisible(
+  page: Page,
+  storeName: string
+): Promise<RestrictiveStoreDeliveryContactResult> {
+  await openMagasinsTab(page);
+  await switchToAllListView(page);
+  await openStoreByName(page, storeName);
+
+  const restrictifCreationClientScreenshot = await assertRestrictifCreationClientChecked(page);
+  await ensureRelatedTabActive(page);
+  const contactsGrid = await waitForRelatedContactsGrid(page);
+  const { employeeName, row } = await findUniqueDeliveryEmailEmployee(contactsGrid);
+  await row.scrollIntoViewIfNeeded();
+  const contactsScreenshot = await row.screenshot().catch(async () => contactsGrid.screenshot());
+
+  return { employeeName, restrictifCreationClientScreenshot, contactsScreenshot };
+}
+
 // Opens the unique employee row where "Recevoir emails de livraison" is checked.
 export async function openRelatedEmployeeWithDeliveryEmailsEnabled(
   page: Page
@@ -111,43 +140,9 @@ export async function openRelatedEmployeeWithDeliveryEmailsEnabled(
   const restrictifCreationClientScreenshot = await assertRestrictifCreationClientChecked(page);
   await ensureRelatedTabActive(page);
   const contactsGrid = await waitForRelatedContactsGrid(page);
-
-  const deliveryColumnIndex = await getColumnIndexByHeader(contactsGrid, /Recevoir emails de livraison/i);
+  const { employeeName, row } = await findUniqueDeliveryEmailEmployee(contactsGrid);
   const employeeColumnIndex = await getColumnIndexByHeader(contactsGrid, /Employ/i);
-
-  const rows = contactsGrid.locator('[role="row"], tr');
-  const rowCount = await rows.count();
-  const matchingRows: { row: Locator; employeeName: string }[] = [];
-
-  for (let i = 0; i < rowCount; i++) {
-    const row = rows.nth(i);
-    const cells = row.locator('[role="gridcell"], [role="rowheader"], td, th');
-    const cellCount = await cells.count().catch(() => 0);
-    if (cellCount <= Math.max(deliveryColumnIndex, employeeColumnIndex)) continue;
-
-    const deliveryCell = cells.nth(deliveryColumnIndex);
-    const deliveryChecked = await isDeliveryEmailChecked(deliveryCell);
-    if (!deliveryChecked) continue;
-
-    const employeeCell = cells.nth(employeeColumnIndex);
-    const employeeLink = employeeCell.getByRole('link').first();
-    if (!(await employeeLink.isVisible().catch(() => false))) continue;
-
-    const employeeName = normalizeInline((await employeeLink.innerText().catch(() => '')).trim());
-    if (!employeeName) continue;
-
-    matchingRows.push({ row, employeeName });
-  }
-
-  if (matchingRows.length !== 1) {
-    throw new Error(
-      `Expected exactly 1 related contact with "Recevoir emails de livraison" checked, but found ${matchingRows.length}.`
-    );
-  }
-
-  const employeeName = matchingRows[0].employeeName;
-  await matchingRows[0]
-    .row
+  await row
     .locator('[role="gridcell"], [role="rowheader"], td, th')
     .nth(employeeColumnIndex)
     .getByRole('link')
@@ -233,7 +228,6 @@ async function assertRestrictifCreationClientChecked(page: Page): Promise<Buffer
   await warnOnFailure('Failed to scroll Restrictif field container into view before screenshot', () =>
     fieldContainer.scrollIntoViewIfNeeded()
   );
-  await page.waitForTimeout(300);
   const checkboxEvidenceScreenshot = await fieldContainer.screenshot().catch(async () => page.screenshot({ fullPage: true }));
   return checkboxEvidenceScreenshot;
 }
@@ -291,6 +285,43 @@ async function waitForRelatedContactsGrid(page: Page): Promise<Locator> {
     .toBeTruthy();
 
   return relatedGrid;
+}
+
+async function findUniqueDeliveryEmailEmployee(grid: Locator): Promise<{ row: Locator; employeeName: string }> {
+  const deliveryColumnIndex = await getColumnIndexByHeader(grid, /Recevoir emails de livraison/i);
+  const employeeColumnIndex = await getColumnIndexByHeader(grid, /Employ/i);
+
+  const rows = grid.locator('[role="row"], tr');
+  const rowCount = await rows.count();
+  const matchingRows: { row: Locator; employeeName: string }[] = [];
+
+  for (let i = 0; i < rowCount; i++) {
+    const row = rows.nth(i);
+    const cells = row.locator('[role="gridcell"], [role="rowheader"], td, th');
+    const cellCount = await cells.count().catch(() => 0);
+    if (cellCount <= Math.max(deliveryColumnIndex, employeeColumnIndex)) continue;
+
+    const deliveryCell = cells.nth(deliveryColumnIndex);
+    const deliveryChecked = await isDeliveryEmailChecked(deliveryCell);
+    if (!deliveryChecked) continue;
+
+    const employeeCell = cells.nth(employeeColumnIndex);
+    const employeeLink = employeeCell.getByRole('link').first();
+    if (!(await employeeLink.isVisible().catch(() => false))) continue;
+
+    const employeeName = normalizeInline((await employeeLink.innerText().catch(() => '')).trim());
+    if (!employeeName) continue;
+
+    matchingRows.push({ row, employeeName });
+  }
+
+  if (matchingRows.length !== 1) {
+    throw new Error(
+      `Expected exactly 1 related contact with "Recevoir emails de livraison" checked, but found ${matchingRows.length}.`
+    );
+  }
+
+  return matchingRows[0];
 }
 
 // Resolves grid column index by matching normalized header text.
@@ -422,7 +453,7 @@ async function prepareAccountHeaderScreenshot(page: Page): Promise<void> {
     )
     .toBeTruthy();
 
-  await page.waitForTimeout(2500);
+  await delay(2500);
 }
 
 // Checks "Demande refusée", saves changes, waits for persisted True state, then captures screenshot.
@@ -437,14 +468,11 @@ async function setDemandeRefuseeAndSave(page: Page): Promise<Buffer> {
 
   const demandeCheckbox = page.getByLabel(/Demande refusée|Demande refusee/i).first();
   if (await demandeCheckbox.isVisible().catch(() => false)) {
-    await checkFieldWithFallback(demandeCheckbox);
+    await ensureCheckboxChecked(demandeCheckbox, 'Demande refusee');
   } else {
     const roleCheckbox = page.getByRole('checkbox', { name: /Demande refusée|Demande refusee/i }).first();
     await expect(roleCheckbox).toBeVisible({ timeout: 20000 });
-    const current = (await roleCheckbox.getAttribute('aria-checked'))?.toLowerCase() === 'true';
-    if (!current) {
-      await roleCheckbox.click();
-    }
+    await ensureCheckboxChecked(roleCheckbox, 'Demande refusee');
   }
 
   const saveButton = page
@@ -481,32 +509,79 @@ async function setDemandeRefuseeAndSave(page: Page): Promise<Buffer> {
     .first();
   await expect
     .poll(
-      async () => {
-        const text = normalizeInline((await refusedListItem.innerText().catch(() => '')).trim());
-        return /(^|\W)true(\W|$)/i.test(text);
-      },
+      () => readBooleanFieldValue(refusedListItem),
       {
         timeout: 30000,
         intervals: [250, 500, 1000, 2000],
         message: 'Waiting for "Demande refusée" field to show True after save.',
       }
     )
-    .toBeTruthy();
+    .toBe(true);
 
   await refusedListItem.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(2000);
+  await delay(2000);
   return page.screenshot();
 }
 
-// Uses native check first, then click fallback only when checkbox is still unchecked.
-async function checkFieldWithFallback(checkbox: Locator): Promise<void> {
+async function readBooleanFieldValue(fieldContainer: Locator): Promise<boolean | null> {
+  if (!(await fieldContainer.isVisible().catch(() => false))) return null;
+
+  const text = normalizeInline((await fieldContainer.innerText().catch(() => '')).trim());
+  if (/(^|\W)(true|checked|coch[Ã©e])(\W|$)/i.test(text)) return true;
+  if (/(^|\W)(false|not checked|unchecked|d[Ã©e]coch[Ã©e])(\W|$)/i.test(text)) return false;
+
+  const checkbox = fieldContainer.locator('input[type="checkbox"], [role="checkbox"]').first();
+  if (await checkbox.isVisible().catch(() => false)) {
+    const ariaChecked = (await checkbox.getAttribute('aria-checked'))?.toLowerCase();
+    if (ariaChecked === 'true') return true;
+    if (ariaChecked === 'false') return false;
+
+    const checked = await checkbox.isChecked().catch(() => null);
+    if (checked !== null) return checked;
+  }
+
+  const checkedIcon = fieldContainer.locator('img[alt="Checked"], img[title="Checked"]').first();
+  if (await checkedIcon.isVisible().catch(() => false)) return true;
+
+  const uncheckedIcon = fieldContainer.locator('img[alt="Not Checked"], img[title="Not Checked"]').first();
+  if (await uncheckedIcon.isVisible().catch(() => false)) return false;
+
+  return null;
+}
+
+// Ensures a Salesforce checkbox is checked across native and Lightning role-checkbox renderings.
+async function ensureCheckboxChecked(checkbox: Locator, label: string): Promise<void> {
+  if (await isEditableCheckboxChecked(checkbox)) return;
+
   await checkbox.check().catch(async (error) => {
-    const alreadyChecked = await checkbox.isChecked().catch(() => false);
-    if (!alreadyChecked) {
-      console.warn(`checkFieldWithFallback: check() failed, clicking fallback. Cause: ${String(error)}`);
-      await checkbox.click();
-    }
+    console.warn(`ensureCheckboxChecked: native check failed for "${label}". Cause: ${String(error)}`);
   });
+  if (await isEditableCheckboxChecked(checkbox)) return;
+
+  await checkbox.click({ timeout: 10000 }).catch(async (error) => {
+    console.warn(`ensureCheckboxChecked: click failed for "${label}". Cause: ${String(error)}`);
+  });
+  if (await isEditableCheckboxChecked(checkbox)) return;
+
+  await checkbox.press('Space').catch(async (error) => {
+    console.warn(`ensureCheckboxChecked: Space failed for "${label}". Cause: ${String(error)}`);
+  });
+
+  await expect
+    .poll(() => isEditableCheckboxChecked(checkbox), {
+      timeout: 10000,
+      intervals: [250, 500, 1000],
+      message: `Waiting for "${label}" checkbox to be checked before save.`,
+    })
+    .toBeTruthy();
+}
+
+async function isEditableCheckboxChecked(checkbox: Locator): Promise<boolean> {
+  const ariaChecked = (await checkbox.getAttribute('aria-checked').catch(() => null))?.toLowerCase();
+  if (ariaChecked === 'true') return true;
+  if (ariaChecked === 'false') return false;
+
+  return checkbox.isChecked().catch(() => false);
 }
 
 // Waits for URL pattern when possible and logs a warning instead of silently swallowing navigation races.

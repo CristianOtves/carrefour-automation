@@ -1,6 +1,6 @@
 import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { dismissCookies as dismissCookiesBanner } from './cookie-banner.util';
-import { escapeRegex } from './random.util';
+import { controlledRandom, escapeRegex } from './random.util';
 
 export type ContactRequestInput = {
   firstName: string;
@@ -12,7 +12,7 @@ export type ContactRequestInput = {
   message: string;
 };
 
-export const CONTACT_STORE_POOL_DEFAULT = ['BOULOGNE', 'ROMANS', 'LORIENT', 'SENS'] as const;
+export const CONTACT_STORE_POOL_DEFAULT = ['BOULOGNE', 'ROMANS', 'SENS'] as const;
 // Performs fill contact support form as part of the workflow.
 export async function fillContactSupportForm(page: Page, input: ContactRequestInput): Promise<void> {
   await page.getByRole('textbox', { name: /Nom/i }).first().fill(input.firstName);
@@ -28,7 +28,7 @@ export async function openSignInFromHome(page: Page): Promise<Page> {
   const signInCandidates = [
     page.getByRole('link', { name: /Se connecter/i }).first(),
     page.locator('a[href*="/promocash/login"]').first(),
-    page.locator('a').filter({ hasText: /Se connecter/i }).first(),
+    page.getByText(/Se connecter/i).first(),
   ];
 
   for (const signInLink of signInCandidates) {
@@ -117,7 +117,7 @@ export async function dismissCookies(page: Page): Promise<void> {
 export function buildContactRequestInput(store: string, seed?: string): ContactRequestInput {
   const firstNames = ['Shrirang', 'Julien', 'Thomas', 'Lucas', 'Pierre'];
   const lastNames = ['Patherwalkar', 'Dubois', 'Morel', 'Lambert', 'Roux'];
-  const random = seed ? createSeededRandom(`contact-request:${seed}`) : Math.random;
+  const random = seed ? createSeededRandom(`contact-request:${seed}`) : () => controlledRandom('contact-request');
   const pick = <T,>(items: T[]): T => items[Math.floor(random() * items.length)];
   const firstName = pick(firstNames);
   const lastName = pick(lastNames);
@@ -138,7 +138,7 @@ export function pickRandomStore(stores: string[], seed?: string): string {
   if (stores.length === 0) {
     throw new Error('At least one store is required to pick a random store.');
   }
-  const random = seed ? createSeededRandom(`contact-store:${seed}`) : Math.random;
+  const random = seed ? createSeededRandom(`contact-store:${seed}`) : () => controlledRandom('contact-store');
   return stores[Math.floor(random() * stores.length)];
 }
 // Performs select store from combobox as part of the workflow.

@@ -15,6 +15,11 @@ type PollUntilOptions<T> = {
 
 const DEFAULT_INTERVALS = [250, 500, 1000, 2000];
 
+// Use only for deliberate non-DOM retry pacing, not as a page readiness check.
+export function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 // Centralized expect.poll wrapper for Salesforce's async/dynamic rendering.
 export async function pollUntil<T>(
   callback: () => Promise<T> | T,

@@ -27,6 +27,8 @@ test.describe('Guest Restrictive Registration To Salesforce Accept', () => {
       guestRegistrationData,
     });
     const restrictiveStore = 'AGEN';
+    let accountRecordUrl = '';
+    let loginAsPage = page;
 
     await Given('a guest user starts restrictive account registration', async () => {
       await scenario.startGuestRegistration();
@@ -45,7 +47,7 @@ test.describe('Guest Restrictive Registration To Salesforce Accept', () => {
     });
 
     await And('the created account is opened by SIRET', async () => {
-      await scenario.openCreatedAccountAndRememberUrl();
+      accountRecordUrl = await scenario.openCreatedAccountAndRememberUrl();
     });
 
     await Then('Salesforce account and associated contact match submitted values', async () => {
@@ -57,15 +59,15 @@ test.describe('Guest Restrictive Registration To Salesforce Accept', () => {
     });
 
     await And('the store delivery-contact user logs in and activates buyer mode', async () => {
-      await scenario.activateBuyerAsStoreDeliveryUser(restrictiveStore);
+      loginAsPage = await scenario.activateBuyerAsStoreDeliveryUser(restrictiveStore, accountRecordUrl);
     });
 
     await And('the account is auto-returned and shows activated status and customer number', async () => {
-      await scenario.verifyPostBuyerActivationAccountDetails();
+      await scenario.verifyPostBuyerActivationAccountDetails(loginAsPage);
     });
 
     await And('the login-as session is closed cleanly', async () => {
-      await scenario.closeLoginAsSession();
+      await scenario.closeLoginAsSession(loginAsPage);
     });
 
     await And('the verification report contains no mismatches', async () => {

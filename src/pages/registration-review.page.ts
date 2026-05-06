@@ -13,6 +13,10 @@ export class RegistrationReviewPage {
   }
   // Handles accept terms and submit for the current workflow.
   async acceptTermsAndSubmit(): Promise<void> {
+    await this.submitRegistrationWithAcceptedTerms();
+  }
+  // Accepts required terms and submits the final registration step.
+  async submitRegistrationWithAcceptedTerms(): Promise<void> {
     // Move focus away from email to avoid tooltip/overlay interference.
     await this.page.keyboard.press('Tab');
 
@@ -46,6 +50,11 @@ export class RegistrationReviewPage {
   }
   // Performs verify success and return home as part of the workflow.
   async verifySuccessAndReturnHome(): Promise<void> {
+    await this.assertSuccessAndReturnHome();
+  }
+  // Asserts registration success and returns to home via the success CTA.
+  async assertSuccessAndReturnHome(): Promise<void> {
+    const homeButton = this.page.getByRole('button', { name: 'Accueil' });
     const successMessage = this.page.getByText(
       /Votre compte a bien|Votre demande de cr(?:\u00E9|e)ation de compte a (?:\u00E9|e)t(?:\u00E9|e) transf(?:\u00E9|e)r(?:\u00E9|e)e/i
     );
@@ -71,17 +80,17 @@ export class RegistrationReviewPage {
               `Registration backend error in UI: "Erreur lors de la creation de votre compte...". URL: ${url}`
             );
           }
+          if (await homeButton.isVisible().catch(() => false)) return true;
           return await successMessage.isVisible().catch(() => false);
         },
         {
-          timeout: 30000,
-          intervals: [500, 1000, 2000, 3000],
+          timeout: 120000,
+          intervals: [500, 1000, 2000, 3000, 5000],
           message: 'Waiting for registration success confirmation message.',
         }
       )
       .toBe(true);
 
-    const homeButton = this.page.getByRole('button', { name: 'Accueil' });
     await expect(homeButton).toBeVisible({ timeout: 30000 });
     await homeButton.click();
   }

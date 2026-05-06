@@ -1,4 +1,4 @@
-import { test as base, expect } from '@playwright/test';
+import { test as base, expect, type Page } from '@playwright/test';
 import { AuthPage } from '../pages/auth.page';
 import { HomePage } from '../pages/home.page';
 import { RegistrationAccountPage } from '../pages/registration-account.page';
@@ -25,6 +25,7 @@ import {
   pickRandomStore,
   type ContactRequestInput,
 } from '../utils/contact-form.util';
+import { cleanupLoginAsSessions } from '../utils/sf-login-as.util';
 import { escapeRegex, randomDigitsUpTo } from '../utils/random.util';
 
 type GuestRegistrationData = {
@@ -66,6 +67,7 @@ type AccountContactUpdateData = {
 };
 
 export const test = base.extend<{
+  page: Page;
   homePage: HomePage;
   authPage: AuthPage;
   registrationAccountPage: RegistrationAccountPage;
@@ -76,6 +78,10 @@ export const test = base.extend<{
   contactStoreRequestData: ContactStoreRequestData;
   accountContactUpdateData: AccountContactUpdateData;
 }>({
+  page: async ({ page }, use) => {
+    await use(page);
+    await cleanupLoginAsSessions(page.context());
+  },
   homePage: async ({ page }, use) => {
     await use(new HomePage(page));
   },

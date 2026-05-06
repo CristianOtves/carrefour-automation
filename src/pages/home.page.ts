@@ -1,5 +1,6 @@
-import { expect, type Page } from '@playwright/test';
+import { type Page } from '@playwright/test';
 import { dismissCookies as dismissCookiesBanner } from '../utils/cookie-banner.util';
+import { openSignInFromHome } from '../utils/contact-form.util';
 
 export class HomePage {
   // Initializes this object with required page/context dependencies.
@@ -14,9 +15,7 @@ export class HomePage {
   }
   // Performs open sign in as part of the workflow.
   async openSignIn(): Promise<void> {
-    const signInLink = this.page.locator('a').filter({ hasText: 'Se connecter' });
-    await expect(signInLink).toBeVisible();
-    await signInLink.click();
+    await openSignInFromHome(this.page);
   }
 }
 

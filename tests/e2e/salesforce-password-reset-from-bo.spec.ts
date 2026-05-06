@@ -26,6 +26,7 @@ test.describe('Salesforce BO Password Reset - Contact User', () => {
       registrationReviewPage,
       guestRegistrationData,
     });
+    let resetLink = '';
 
     await Given('a guest user starts non-restrictive registration', async () => {
       await scenario.startGuestRegistration();
@@ -52,11 +53,11 @@ test.describe('Salesforce BO Password Reset - Contact User', () => {
     });
 
     await And('the reset link is retrieved from the configured mailbox', async () => {
-      await scenario.retrieveResetLink();
+      resetLink = await scenario.retrieveResetLink();
     });
 
     await Then('the reset link opens password reset page and new password is applied', async () => {
-      await scenario.applyResetPasswordAndVerifyFront();
+      await scenario.applyResetPasswordAndVerifyFront(resetLink);
     });
 
     await And('front login works with the new password after logout', async () => {

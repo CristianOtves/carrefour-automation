@@ -1,8 +1,10 @@
+import { controlledRandom } from '../../utils/random.util';
+
 // Builds or transforms data for generate valid siret.
 export function generateValidSiret(): string {
   let digits = '';
   for (let i = 0; i < 13; i++) {
-    digits += Math.floor(Math.random() * 10);
+    digits += Math.floor(controlledRandom(`identity.siret.${i}`) * 10);
   }
 
   const checkDigit = calculateLuhnCheckDigit(digits);

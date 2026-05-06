@@ -1,3 +1,7 @@
+import { controlledRandom, randomItem } from '../../utils/random.util';
+
+const generatedEmailSuffixes = new Set<string>();
+
 export type FrenchContact = {
   salutation: 'M' | 'MME';
   firstName: string;
@@ -14,38 +18,37 @@ export function generateFrenchContact(): FrenchContact {
   const femaleFirstNames = ['Sophie', 'Camille', 'Claire', 'Marie', 'Laura', 'Julie'];
   const lastNames = ['Morel', 'Dubois', 'Lefevre', 'Girard', 'Lambert', 'Roux', 'Fontaine', 'Chevalier'];
 
-  const isMale = Math.random() > 0.5;
+  const isMale = controlledRandom('contact.gender') > 0.5;
   const firstName = isMale
-    ? maleFirstNames[Math.floor(Math.random() * maleFirstNames.length)]
-    : femaleFirstNames[Math.floor(Math.random() * femaleFirstNames.length)];
+    ? randomItem(maleFirstNames, 'contact.male-first-name')
+    : randomItem(femaleFirstNames, 'contact.female-first-name');
 
   const salutation: FrenchContact['salutation'] = isMale ? 'M' : 'MME';
-  const lastName = lastNames[Math.floor(Math.random() * lastNames.length)];
+  const lastName = randomItem(lastNames, 'contact.last-name');
 
   return { salutation, firstName, lastName };
 }
 // Builds or transforms data for generate french phones.
 export function generateFrenchPhones(): FrenchPhones {
   const randomDigits = (length: number) =>
-    Array.from({ length }, () => Math.floor(Math.random() * 10)).join('');
+    Array.from({ length }, (_, index) => Math.floor(controlledRandom(`phone.digit.${index}`) * 10)).join('');
 
   const landlinePrefixes = ['01', '02', '03', '04', '05'];
   const mobilePrefixes = ['06', '07'];
 
   const landline =
-    landlinePrefixes[Math.floor(Math.random() * landlinePrefixes.length)] + randomDigits(8);
+    randomItem(landlinePrefixes, 'phone.landline-prefix') + randomDigits(8);
   const mobile =
-    mobilePrefixes[Math.floor(Math.random() * mobilePrefixes.length)] + randomDigits(8);
+    randomItem(mobilePrefixes, 'phone.mobile-prefix') + randomDigits(8);
 
   return { landline, mobile };
 }
 // Builds or transforms data for generate unique email.
 export function generateUniqueEmail(): string {
-  const base = process.env.TEST_EMAIL_BASE?.trim() || 'carrefour.automation';
+  const base = process.env.TEST_EMAIL_BASE?.trim() || 'shrirangosftest';
   const rawDomain = process.env.TEST_EMAIL_DOMAIN?.trim() || 'gmail.com';
   const domain = rawDomain.startsWith('@') ? rawDomain : `@${rawDomain}`;
-  const randomNumber = String(Math.floor(Math.random() * 10000)).padStart(4, '0');
-  return `${base}+${randomNumber}${domain}`;
+  return `${base}+${buildUniqueEmailSuffix()}${domain}`;
 }
 
 export type RegistrationContactProfile = FrenchContact &
@@ -66,5 +69,21 @@ export function generateRegistrationContactProfile(): RegistrationContactProfile
     mobile: phones.mobile,
     email,
   };
+}
+
+function buildUniqueEmailSuffix(): string {
+  const timestampToken = String(Date.now()).slice(-10).padStart(10, '0');
+
+  for (let offset = 0; offset < 100; offset++) {
+    const candidate = String((Number(timestampToken) + offset) % 10_000_000_000).padStart(10, '0');
+    if (!generatedEmailSuffixes.has(candidate)) {
+      generatedEmailSuffixes.add(candidate);
+      return candidate;
+    }
+  }
+
+  const fallback = String(Math.floor(controlledRandom('contact.email-suffix') * 10_000_000_000)).padStart(10, '0');
+  generatedEmailSuffixes.add(fallback);
+  return fallback;
 }
 

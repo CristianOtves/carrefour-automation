@@ -1,3 +1,5 @@
+import { randomItem } from '../../utils/random.util';
+
 export type FrenchCompanyProfile = {
   denominationCommerciale: string;
   enseigneCommerciale: string;
@@ -35,11 +37,10 @@ export function generateFrenchCompanyProfile(): FrenchCompanyProfile {
   ];
 
   const legalForms = ['SARL', 'SAS', 'SASU', 'EURL'];
-  const random = <T,>(arr: T[]) => arr[Math.floor(Math.random() * arr.length)];
 
-  const baseName = random(nameParts);
-  const sector = random(sectors);
-  const legalForm = random(legalForms);
+  const baseName = randomItem(nameParts, 'company.base-name');
+  const sector = randomItem(sectors, 'company.sector');
+  const legalForm = randomItem(legalForms, 'company.legal-form');
 
   return {
     denominationCommerciale: `${baseName} ${sector} ${legalForm}`,

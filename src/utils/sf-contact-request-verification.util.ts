@@ -3,7 +3,7 @@ import { type VerificationRow } from './sf-registration-verification.util';
 import { escapeRegex } from './random.util';
 import { optionalOnTimeout, warnOnFailure } from './soft-failure.util';
 import { normalizeInline } from './text.util';
-import { pollAnyVisible, pollUntil, waitUntilHidden } from './wait.util';
+import { delay, pollAnyVisible, pollUntil, waitUntilHidden } from './wait.util';
 // Performs resolve active salesforce page as part of the workflow.
 export async function resolveActiveSalesforcePage(context: BrowserContext, sfHomeUrl: string): Promise<Page> {
   const targetHost = new URL(sfHomeUrl).host;
@@ -176,7 +176,6 @@ export async function verifyMagasinRestrictifCreationClientState(
     await warnOnFailure('Failed to scroll Restrictif field container into view before screenshot', () =>
       fieldContainerByLabel.scrollIntoViewIfNeeded()
     );
-    await page.waitForTimeout(250);
     return fieldContainerByLabel.screenshot();
   }
 
@@ -189,7 +188,6 @@ export async function verifyMagasinRestrictifCreationClientState(
     await warnOnFailure('Failed to scroll explicit Restrictif value block into view before screenshot', () =>
       explicitValueBlock.scrollIntoViewIfNeeded()
     );
-    await page.waitForTimeout(250);
     return explicitValueBlock.screenshot();
   }
 
@@ -230,20 +228,16 @@ export async function openContactRequestFromNotifications(
   const attemptedEntries = new Set<string>();
   const attemptedRecords: string[] = [];
   const emptyNotificationAttempts: string[] = [];
-  for (let attempt = 0; attempt < 12; attempt++) {
+  for (let attempt = 0; attempt < 6; attempt++) {
     const notificationsDialog = await openNotificationsDialog(page, notificationsButton);
     const contactEntries = notificationsDialog.locator('li a').filter({ hasText: /Demande de contact/i });
 
-    const hasContactEntries = await pollAnyVisible(contactEntries, {
-      timeout: 30000,
-      intervals: [250, 500, 1000, 2000],
-      message: 'Waiting for "Demande de contact" notification entries to render.',
-    });
+    const hasContactEntries = await waitForContactNotificationEntriesOrEmptyState(notificationsDialog, contactEntries);
 
     if (!hasContactEntries) {
       emptyNotificationAttempts.push(await summarizeNotificationsDialog(notificationsDialog, attempt + 1));
       await closeNotificationsDialog(page, notificationsDialog);
-      await page.waitForTimeout(notificationRetryDelayMs(attempt + 1));
+      await delay(notificationRetryDelayMs(attempt + 1));
       continue;
     }
 
@@ -292,6 +286,40 @@ export async function openContactRequestFromNotifications(
       ? `Unable to open a valid "Message client" notification containing expected record text ${expectedRecordPattern}. Attempted records: ${attemptedRecords.join(', ') || 'none'}. Empty notification attempts: ${emptyNotificationAttempts.join(' | ') || 'none'}.`
       : `Unable to open a valid "Message client" record from notifications. Opened entries resolved to missing/unavailable records. Empty notification attempts: ${emptyNotificationAttempts.join(' | ') || 'none'}.`
   );
+}
+
+async function waitForContactNotificationEntriesOrEmptyState(
+  notificationsDialog: Locator,
+  contactEntries: Locator
+): Promise<boolean> {
+  const emptyState = notificationsDialog.getByText(
+    /You don't have any notifications right now|Aucune notification|Vous n'avez aucune notification/i
+  );
+
+  let outcome: 'entries' | 'empty' | 'pending' = 'pending';
+  await expect
+    .poll(
+      async () => {
+        if (await anyVisible(contactEntries)) {
+          outcome = 'entries';
+          return true;
+        }
+        if (await anyVisible(emptyState)) {
+          outcome = 'empty';
+          return true;
+        }
+        outcome = 'pending';
+        return false;
+      },
+      {
+        timeout: 10000,
+        intervals: [250, 500, 1000, 2000],
+        message: 'Waiting for contact notification entries or an empty notification state.',
+      }
+    )
+    .toBe(true);
+
+  return outcome === 'entries';
 }
 
 // Uses stable notification targets instead of tray indexes because Salesforce reorders notification rows.

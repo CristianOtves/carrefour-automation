@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { deterministicIndex } from '../utils/random.util';
+import { deterministicIndex, escapeRegex } from '../utils/random.util';
 
 export type RegistrationAccountData = {
   siret: string;
@@ -139,23 +139,41 @@ export class RegistrationAccountPage {
     const nomMagasin = this.page.getByRole('combobox', { name: /Nom Magasin/i });
     await nomMagasin.click();
 
-    const listbox = this.page.getByRole('listbox').last();
+    let listbox = this.page.locator('[role="listbox"]:visible').last();
     await expect(listbox).toBeVisible({ timeout: 10000 });
 
-    const values = await this.readListValues(listbox);
+    let values = await this.readListValues(listbox);
     if (values.length === 0) {
       throw new Error('No Nom Magasin options available to select.');
     }
 
-    let selected = values[0];
+    let selected: string | undefined = values[0];
     if (expectedCity) {
-      const cityMatch = values.find((item) => item.toUpperCase().includes(expectedCity.toUpperCase()));
-      if (cityMatch) selected = cityMatch;
+      selected = values.find((item) => item.toUpperCase().includes(expectedCity.toUpperCase()));
+
+      if (!selected) {
+        await nomMagasin.fill(expectedCity).catch(async () => {
+          await nomMagasin.click();
+          await this.page.keyboard.press('Control+A').catch(() => undefined);
+          await this.page.keyboard.type(expectedCity);
+        });
+
+        listbox = this.page.locator('[role="listbox"]:visible').last();
+        await expect(listbox).toBeVisible({ timeout: 10000 });
+        values = await this.readListValues(listbox);
+        selected = values.find((item) => item.toUpperCase().includes(expectedCity.toUpperCase()));
+      }
+
+      if (!selected) {
+        throw new Error(
+          `Preferred store "${expectedCity}" was not available in Nom Magasin options. Visible options: ${values.join(', ')}`
+        );
+      }
     }
 
     await listbox.getByText(selected, { exact: true }).first().click();
 
-    await expect(nomMagasin).not.toContainText(/Nom Magasin/i);
+    await expect(nomMagasin).toContainText(new RegExp(escapeRegex(selected), 'i'));
     return selected;
   }
 

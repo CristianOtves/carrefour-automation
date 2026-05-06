@@ -80,6 +80,10 @@ export class RegistrationContactPage {
   }
   // Handles complete contact step for the current workflow.
   async completeContactStep(data: RegistrationContactData): Promise<void> {
+    await this.fillContactStep(data);
+  }
+  // Fills all Contact step fields without advancing to the next step.
+  async fillContactStep(data: RegistrationContactData): Promise<void> {
     await this.selectSalutation(data.salutation);
     await this.fillName(data.firstName, data.lastName);
     await this.fillPhones(data.landline, data.mobile);

@@ -2,6 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { loginToSalesforceViaSoapFrontdoor } from './salesforce-soap-auth.util';
 import { escapeRegex } from './random.util';
 import { normalizeInline } from './text.util';
+import { delay } from './wait.util';
 
 export type VerificationRow = {
   field: string;
@@ -29,6 +30,7 @@ export type SalesforceSearchDiagnostics = {
 
 type SearchAndOpenAccountOptions = {
   attachAfterAttempts?: number;
+  fallbackSearchValues?: string[];
   onDiagnostics?: (diagnostics: SalesforceSearchDiagnostics) => Promise<void> | void;
 };
 
@@ -122,7 +124,7 @@ export async function searchAndOpenAccount(
 
   const initialDelayMs = readPositiveIntEnv('SF_SEARCH_INITIAL_DELAY_MS', 10000);
   if (initialDelayMs > 0) {
-    await page.waitForTimeout(initialDelayMs);
+    await delay(initialDelayMs);
   }
 
   const maxWaitMs = readPositiveIntEnv('SF_SEARCH_SYNC_TIMEOUT_MS', 300000);
@@ -130,29 +132,36 @@ export async function searchAndOpenAccount(
   let attempt = 0;
   const attempts: SalesforceSearchAttemptDiagnostic[] = [];
   const attachAfterAttempts = options.attachAfterAttempts ?? 2;
+  const searchValues = Array.from(
+    new Set([siretSearch, ...(options.fallbackSearchValues ?? [])].map((value) => value.trim()).filter(Boolean))
+  );
 
   while (Date.now() - startedAt < maxWaitMs) {
-    attempt += 1;
-    await searchFromGlobalSearch(page, siretSearch);
+    for (const searchValue of searchValues) {
+      if (Date.now() - startedAt >= maxWaitMs) break;
 
-    const opened = await waitAndOpenAccountIfPresent(page, accountName, 12000, true);
-    const diagnostic = await buildSearchAttemptDiagnostic(page, attempt, startedAt, siretSearch, opened);
-    attempts.push(diagnostic);
+      attempt += 1;
+      await searchFromGlobalSearch(page, searchValue);
 
-    if (opened) {
-      if (attempts.length >= attachAfterAttempts) {
-        await options.onDiagnostics?.({
-          accountName,
-          siret: siretSearch,
-          maxWaitMs,
-          success: true,
-          attempts,
-        });
+      const opened = await waitAndOpenAccountIfPresent(page, accountName, 12000, true);
+      const diagnostic = await buildSearchAttemptDiagnostic(page, attempt, startedAt, searchValue, opened);
+      attempts.push(diagnostic);
+
+      if (opened) {
+        if (attempts.length >= attachAfterAttempts) {
+          await options.onDiagnostics?.({
+            accountName,
+            siret: siretSearch,
+            maxWaitMs,
+            success: true,
+            attempts,
+          });
+        }
+        return;
       }
-      return;
     }
 
-    await page.waitForTimeout(searchRetryDelayMs(attempt));
+    await delay(searchRetryDelayMs(attempt));
   }
 
   await options.onDiagnostics?.({
@@ -164,7 +173,41 @@ export async function searchAndOpenAccount(
   });
 
   throw new Error(
-    `Account "${accountName}" (SIRET: ${siret}) was not found via SIRET global search after waiting ${Math.round(maxWaitMs / 1000)}s.`
+    `Account "${accountName}" (SIRET: ${siret}) was not found via Salesforce global search after waiting ${Math.round(
+      maxWaitMs / 1000
+    )}s. Searched values: ${searchValues.join(', ')}.`
+  );
+}
+
+// Repeatedly searches by unique contact email and opens that Contact record once indexed.
+export async function searchAndOpenContactByEmail(page: Page, contactEmail: string): Promise<void> {
+  const emailSearch = contactEmail.trim();
+  if (!emailSearch) {
+    throw new Error('Contact email is required for Salesforce contact search.');
+  }
+
+  const initialDelayMs = readPositiveIntEnv('SF_SEARCH_INITIAL_DELAY_MS', 10000);
+  if (initialDelayMs > 0) {
+    await delay(initialDelayMs);
+  }
+
+  const maxWaitMs = readPositiveIntEnv('SF_SEARCH_SYNC_TIMEOUT_MS', 300000);
+  const startedAt = Date.now();
+  let attempt = 0;
+
+  while (Date.now() - startedAt < maxWaitMs) {
+    attempt += 1;
+    await searchFromGlobalSearch(page, emailSearch);
+
+    if (await waitAndOpenContactByEmailIfPresent(page, emailSearch, 12000)) return;
+
+    await delay(searchRetryDelayMs(attempt));
+  }
+
+  throw new Error(
+    `Contact with email "${contactEmail}" was not found via Salesforce global search after waiting ${Math.round(
+      maxWaitMs / 1000
+    )}s.`
   );
 }
 
@@ -284,8 +327,11 @@ export async function assertAssociatedContactDetails(
     await viewAllContacts.click();
   }
 
-  const emailInRelated = page.locator(`a[href^="mailto:${contactEmail}"], text=${contactEmail}`).first();
-  const hasEmailInRelated = await verifyVisible(emailInRelated, 30000);
+  const relatedEmailLink = page.locator('a[href^="mailto:"]').filter({ hasText: new RegExp(escapeRegex(contactEmail), 'i') });
+  let hasEmailInRelated = await anyVisible(relatedEmailLink, 30000);
+  if (!hasEmailInRelated) {
+    hasEmailInRelated = await verifyVisible(page.getByText(new RegExp(escapeRegex(contactEmail), 'i')).first(), 30000);
+  }
   // Handles push verification row for the current workflow.
   pushVerificationRow(
     rows,
@@ -412,7 +458,7 @@ export async function assertNonRestrictiveAccountDetails(
   for (let attempt = 0; attempt < 12; attempt++) {
     if (await billingField.isVisible().catch(() => false)) break;
     await page.mouse.wheel(0, 1200);
-    await page.waitForTimeout(200);
+    await delay(200);
   }
 
   const billingLabel = billingField.getByText(/^Contact de facturation$/i).first();
@@ -593,6 +639,24 @@ async function tryFillAndEnter(locator: Locator, value: string): Promise<boolean
 async function searchFromGlobalSearch(page: Page, value: string): Promise<void> {
   await closeAppLauncherIfOpen(page);
 
+  const directCandidates = [
+    page
+      .getByRole('searchbox', { name: /Search Salesforce|Rechercher dans Salesforce|search|rechercher/i })
+      .first(),
+    page
+      .getByRole('combobox', { name: /Search Salesforce|Rechercher dans Salesforce|search|rechercher/i })
+      .first(),
+    page
+      .locator(
+        'input[placeholder*="Search Salesforce"], input[placeholder*="Search"], input[placeholder*="Rechercher"]'
+      )
+      .first(),
+  ];
+
+  for (const candidate of directCandidates) {
+    if (await tryFillAndEnter(candidate, value)) return;
+  }
+
   const openSearch = page.getByRole('button', { name: /search|rechercher/i }).first();
   const searchDialogBeforeClick = page.getByRole('dialog', { name: /search|rechercher/i }).first();
   if (
@@ -614,6 +678,10 @@ async function searchFromGlobalSearch(page: Page, value: string): Promise<void> 
     for (const candidate of dialogCandidates) {
       if (await tryFillAndEnter(candidate, value)) return;
     }
+  }
+
+  for (const candidate of directCandidates) {
+    if (await tryFillAndEnter(candidate, value)) return;
   }
 
   throw new Error('Unable to locate a usable Salesforce global search input.');
@@ -658,7 +726,40 @@ async function waitAndOpenAccountIfPresent(
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
     if (await openAccountFromResults(page, accountName, allowAnyAccountLink)) return true;
-    await page.waitForTimeout(1500);
+    await delay(1500);
+  }
+
+  return false;
+}
+
+async function waitAndOpenContactByEmailIfPresent(page: Page, contactEmail: string, timeoutMs: number): Promise<boolean> {
+  const start = Date.now();
+  const emailPattern = new RegExp(escapeRegex(contactEmail), 'i');
+
+  while (Date.now() - start < timeoutMs) {
+    const contactRow = page
+      .locator('[role="row"], tbody tr, article, li')
+      .filter({ has: page.getByText(emailPattern) })
+      .first();
+    const contactLink = contactRow.locator('a[href*="/lightning/r/Contact/"], a[href*="/lightning/r/003"]').first();
+    if (await contactLink.isVisible().catch(() => false)) {
+      await contactLink.click();
+      await waitForUrlIfPossible(page, /\/lightning\/r\/(?:Contact|003)\//i, 15000, 'waitAndOpenContactByEmailIfPresent');
+      return true;
+    }
+
+    const directMailLink = page.locator(`a[href^="mailto:${contactEmail}"]`).first();
+    if (await directMailLink.isVisible().catch(() => false)) {
+      const row = directMailLink.locator('xpath=ancestor::*[@role="row" or self::tr or self::article or self::li][1]');
+      const rowContactLink = row.locator('a[href*="/lightning/r/Contact/"], a[href*="/lightning/r/003"]').first();
+      if (await rowContactLink.isVisible().catch(() => false)) {
+        await rowContactLink.click();
+        await waitForUrlIfPossible(page, /\/lightning\/r\/(?:Contact|003)\//i, 15000, 'waitAndOpenContactByEmailIfPresent');
+        return true;
+      }
+    }
+
+    await delay(1500);
   }
 
   return false;
@@ -705,6 +806,18 @@ async function verifyVisible(locator: Locator, timeout: number): Promise<boolean
   } catch {
     return false;
   }
+}
+
+async function anyVisible(locator: Locator, timeout: number): Promise<boolean> {
+  const start = Date.now();
+  while (Date.now() - start < timeout) {
+    const count = await locator.count().catch(() => 0);
+    for (let index = 0; index < count; index++) {
+      if (await locator.nth(index).isVisible().catch(() => false)) return true;
+    }
+    await delay(500);
+  }
+  return false;
 }
 
 // Appends a normalized verification row used by markdown summary and mismatch assertions.
