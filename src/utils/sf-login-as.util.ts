@@ -49,7 +49,7 @@ export async function clickLoginAsCurrentUserRecord(page: Page): Promise<Page> {
     break;
   }
 
-  if (await isSetupLoginControlVisible(page)) {
+  if (await setupLoginControlRemainsVisible(page, 5000)) {
     throw new Error('Salesforce Login-As click did not start a session; the setup Login/Connexion control is still visible.');
   }
 
@@ -343,6 +343,18 @@ async function isSetupLoginControlVisible(page: Page): Promise<boolean> {
   }
 
   return false;
+}
+
+async function setupLoginControlRemainsVisible(page: Page, timeoutMs: number): Promise<boolean> {
+  return expect
+    .poll(() => isSetupLoginControlVisible(page), {
+      timeout: timeoutMs,
+      intervals: [250, 500, 1000],
+      message: 'Checking whether the setup Login/Connexion control remained visible after click.',
+    })
+    .toBe(true)
+    .then(() => true)
+    .catch(() => false);
 }
 
 // Identifies Salesforce setup URLs where login-as controls are expected.
