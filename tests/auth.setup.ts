@@ -127,30 +127,35 @@ function slugify(value: string): string {
 
 // Navigates to SF home with resilience for transient Lightning redirect aborts.
 async function gotoSfHomeWithRecovery(page: Page, homeUrl: string): Promise<void> {
-  try {
-    await page.goto(homeUrl, { waitUntil: 'commit', timeout: 45000 });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (!/ERR_ABORTED/i.test(message)) {
-      throw error;
+  if (!(await isAuthenticatedLightningUrl(page))) {
+    try {
+      await page.goto(homeUrl, { waitUntil: 'commit', timeout: 45000 });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!isRecoverableSalesforceNavigationRace(message)) {
+        throw error;
+      }
+      console.warn(`[auth.setup] Salesforce home navigation was interrupted by a transient redirect and will continue to readiness polling. URL: ${page.url()}. Cause: ${message}`);
     }
-    console.warn(`[auth.setup] Salesforce home navigation hit transient ERR_ABORTED and will continue to readiness polling. URL: ${page.url()}. Cause: ${message}`);
   }
 
   await expect
-    .poll(
-      async () => {
-        const url = page.url();
-        const isLightningUrl = /\/lightning\//i.test(url);
-        const onLogin = await isOnLogin(page);
-        return isLightningUrl && !onLogin;
-      },
-      {
-        timeout: 60000,
-        intervals: [1000, 2000, 3000],
-        message: 'Waiting for authenticated Salesforce Lightning home after redirect/interstitial transitions.',
-      }
-    )
+    .poll(() => isAuthenticatedLightningUrl(page), {
+      timeout: 60000,
+      intervals: [1000, 2000, 3000],
+      message: 'Waiting for authenticated Salesforce Lightning home after redirect/interstitial transitions.',
+    })
     .toBe(true);
+}
+
+async function isAuthenticatedLightningUrl(page: Page): Promise<boolean> {
+  const url = page.url();
+  const isLightningUrl = /\/lightning\//i.test(url);
+  const onLogin = await isOnLogin(page);
+  return isLightningUrl && !onLogin;
+}
+
+function isRecoverableSalesforceNavigationRace(message: string): boolean {
+  return /ERR_ABORTED|interrupted by another navigation|contentDoor/i.test(message);
 }
 

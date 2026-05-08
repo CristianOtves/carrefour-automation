@@ -34,12 +34,20 @@ export async function loginToSalesforceViaSoapFrontdoor(page: Page): Promise<voi
   await page.goto(frontdoorUrl, { waitUntil: 'domcontentloaded' });
 
   await expect
-    .poll(() => /lightning/i.test(page.url()), {
+    .poll(() => isSalesforceLightningPath(page.url()), {
       timeout: 60000,
       intervals: [1000, 2000, 3000],
       message: 'Waiting for Salesforce Lightning URL after SOAP frontdoor login',
     })
     .toBeTruthy();
+}
+
+function isSalesforceLightningPath(url: string): boolean {
+  try {
+    return /\/lightning\//i.test(new URL(url).pathname);
+  } catch {
+    return false;
+  }
 }
 // Reads and validates SOAP/auth environment needed for API login.
 function readSoapEnv(): SoapEnv {
