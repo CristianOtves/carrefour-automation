@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { loginToSalesforceViaSoapFrontdoor } from '../src/utils/salesforce-soap-auth.util';
@@ -14,11 +14,7 @@ test('authenticate Salesforce user and save storage state', async ({ browser }, 
     throw new Error('Missing Salesforce auth env vars. Required: SF_HOME_URL.');
   }
 
-  if (await existingStorageStateIsValid(browser, homeUrl, testInfo)) {
-    return;
-  }
-
-  // Own a fresh context/page for setup so storage-state validation can close its context without affecting login.
+  // Own a fresh context/page for setup so the persisted storage state starts from a clean login.
   const context = await browser.newContext();
   const page = await context.newPage();
 
@@ -56,50 +52,6 @@ test('authenticate Salesforce user and save storage state', async ({ browser }, 
   }
 });
 
-// Reuses an existing authenticated state when still valid to avoid unnecessary SOAP login calls.
-async function existingStorageStateIsValid(browser: Browser, homeUrl: string, testInfo: TestInfo): Promise<boolean> {
-  if (!fs.existsSync(authFile)) return false;
-
-  const context = await browser.newContext({ storageState: authFile });
-  const page = await context.newPage();
-  try {
-    await gotoSfHomeWithRecovery(page, homeUrl);
-    await ensureSalesforceAppSelected(page);
-    await context.storageState({ path: authFile });
-    await testInfo.attach('auth-setup-reused-storage-state.json', {
-      body: JSON.stringify(
-        {
-          reused: true,
-          authFile,
-          timestamp: new Date().toISOString(),
-          currentUrl: page.url(),
-        },
-        null,
-        2
-      ),
-      contentType: 'application/json',
-    });
-    return true;
-  } catch (error) {
-    await testInfo.attach('auth-setup-existing-storage-state-expired.json', {
-      body: JSON.stringify(
-        {
-          reused: false,
-          authFile,
-          timestamp: new Date().toISOString(),
-          currentUrl: page.url(),
-          error: error instanceof Error ? error.message : String(error),
-        },
-        null,
-        2
-      ),
-      contentType: 'application/json',
-    });
-    return false;
-  } finally {
-    await context.close();
-  }
-}
 // Returns whether is on login conditions are satisfied.
 async function isOnLogin(page: Page): Promise<boolean> {
   const url = page.url();
@@ -176,7 +128,7 @@ function slugify(value: string): string {
 // Navigates to SF home with resilience for transient Lightning redirect aborts.
 async function gotoSfHomeWithRecovery(page: Page, homeUrl: string): Promise<void> {
   try {
-    await page.goto(homeUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
+    await page.goto(homeUrl, { waitUntil: 'commit', timeout: 45000 });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (!/ERR_ABORTED/i.test(message)) {

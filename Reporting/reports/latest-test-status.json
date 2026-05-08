@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-05-06T10:12:25.190Z",
-  "runId": "run-1778062181086",
+  "generatedAt": "2026-05-08T08:15:00.916Z",
+  "runId": "run-1778228074894",
   "epics": [
     {
       "epic": "auth.setup.ts",
@@ -14,9 +14,9 @@
                 "status": "PASS",
                 "failureReason": "",
                 "failedStep": "",
-                "updatedAt": "2026-05-06T10:12:25.190Z",
-                "runId": "run-1778062181086",
-                "durationMs": 80555
+                "updatedAt": "2026-05-08T08:15:00.916Z",
+                "runId": "run-1778228074894",
+                "durationMs": 23949
               }
             }
           ]
@@ -34,7 +34,6 @@
               "latest": {
                 "status": "PASS",
                 "failureReason": "",
-                "failedStep": "",
                 "updatedAt": "2026-05-06T10:12:25.190Z",
                 "runId": "run-1778062181086",
                 "durationMs": 80500
