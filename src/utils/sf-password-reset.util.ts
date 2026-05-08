@@ -296,6 +296,8 @@ async function waitForVisibleResetActionIfAny(page: Page, timeoutMs = 10000): Pr
 
 // Opens customer-user context from Contact page via "View Customer User"/"Afficher l'utilisateur client".
 async function openCustomerUserFromContactIfPossible(page: Page): Promise<Page> {
+  if (!/\/lightning\/r\/(?:Contact|003)\//i.test(page.url())) return page;
+
   if (await openRelatedUserLinkIfPossible(page)) {
     await waitForUserContextToSettle(page);
     return page;

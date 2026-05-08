@@ -20,7 +20,6 @@ import {
   closeAppLauncherIfOpen,
   ensureAuthenticated,
   searchAndOpenAccount,
-  searchAndOpenContactByEmail,
   type VerificationRow,
 } from '../../../src/utils/sf-registration-verification.util';
 import {
@@ -302,8 +301,8 @@ export function createPasswordResetScenario(fixtures: PasswordResetScenarioFixtu
     persistRegistrationTrace: () => persistRegistrationTrace(trace),
     authenticateToSalesforce: () => authenticateToSalesforce(fixtures.page),
     openCreatedContactInSalesforce: async () => {
-      await searchAndOpenContactByEmail(fixtures.page, createdContactEmail);
-      await assertCurrentContactEmail(fixtures.page, createdContactEmail);
+      await openCreatedAccount(fixtures.page, trace);
+      await openCreatedContactFromAccount(fixtures.page, createdContactEmail);
     },
     triggerBoPasswordReset: async () => {
       resetFlowStartedAt = markResetEmailWindow();

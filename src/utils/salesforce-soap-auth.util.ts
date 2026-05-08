@@ -1,8 +1,10 @@
 import { expect, request, type Page } from '@playwright/test';
 
-type SoapLoginResult = {
+export type SoapLoginResult = {
   sessionId: string;
   serverUrl: string;
+  userId: string;
+  apiVersion: string;
 };
 
 type SoapEnv = {
@@ -29,8 +31,20 @@ export async function createSoapFrontdoorUrlFromEnv(): Promise<string> {
   });
 }
 // Navigates through SOAP frontdoor and waits until Lightning shell is reached.
-export async function loginToSalesforceViaSoapFrontdoor(page: Page): Promise<void> {
-  const frontdoorUrl = await createSoapFrontdoorUrlFromEnv();
+export async function loginToSalesforceViaSoapFrontdoor(page: Page): Promise<SoapLoginResult> {
+  const env = readSoapEnv();
+  const loginResult = await soapLogin({
+    soapLoginBaseUrl: env.soapLoginBaseUrl,
+    username: env.username,
+    passwordWithToken: env.passwordWithToken,
+    apiVersion: env.apiVersion,
+  });
+  const frontdoorUrl = buildFrontdoorUrl({
+    sessionId: loginResult.sessionId,
+    serverUrl: loginResult.serverUrl,
+    homeUrl: env.homeUrl,
+  });
+
   await page.goto(frontdoorUrl, { waitUntil: 'domcontentloaded' });
 
   await expect
@@ -40,6 +54,43 @@ export async function loginToSalesforceViaSoapFrontdoor(page: Page): Promise<voi
       message: 'Waiting for Salesforce Lightning URL after SOAP frontdoor login',
     })
     .toBeTruthy();
+
+  return loginResult;
+}
+
+export async function ensureSalesforceUserLanguage(
+  loginResult: SoapLoginResult,
+  languageLocaleKey = 'en_US'
+): Promise<boolean> {
+  const instanceOrigin = new URL(loginResult.serverUrl).origin;
+  const userPath = `/services/data/v${loginResult.apiVersion}/sobjects/User/${loginResult.userId}`;
+  const api = await request.newContext({
+    baseURL: instanceOrigin,
+    extraHTTPHeaders: {
+      Authorization: `Bearer ${loginResult.sessionId}`,
+    },
+  });
+
+  try {
+    const currentUser = await api.get(`${userPath}?fields=LanguageLocaleKey`);
+    if (!currentUser.ok()) {
+      throw new Error(`Read User language failed (${currentUser.status()}): ${await currentUser.text()}`);
+    }
+
+    const currentLanguage = (await currentUser.json()) as { LanguageLocaleKey?: string };
+    if (currentLanguage.LanguageLocaleKey === languageLocaleKey) return false;
+
+    const update = await api.patch(userPath, {
+      data: { LanguageLocaleKey: languageLocaleKey },
+    });
+    if (!update.ok()) {
+      throw new Error(`Update User language failed (${update.status()}): ${await update.text()}`);
+    }
+
+    return true;
+  } finally {
+    await api.dispose();
+  }
 }
 
 function isSalesforceLightningPath(url: string): boolean {
@@ -118,12 +169,13 @@ async function soapLogin(params: {
 
   const sessionId = extractXmlTag(rawXml, 'sessionId');
   const serverUrl = extractXmlTag(rawXml, 'serverUrl');
+  const userId = extractXmlTag(rawXml, 'userId');
 
-  if (!sessionId || !serverUrl) {
-    throw new Error(`SOAP login response missing sessionId/serverUrl. Raw response: ${rawXml}`);
+  if (!sessionId || !serverUrl || !userId) {
+    throw new Error(`SOAP login response missing sessionId/serverUrl/userId. Raw response: ${rawXml}`);
   }
 
-  return { sessionId, serverUrl };
+  return { sessionId, serverUrl, userId, apiVersion: params.apiVersion };
 }
 // Builds frontdoor URL against the instance returned by SOAP login.
 function buildFrontdoorUrl(params: { sessionId: string; serverUrl: string; homeUrl: string }): string {

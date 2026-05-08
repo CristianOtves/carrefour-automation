@@ -1,11 +1,16 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { loginToSalesforceViaSoapFrontdoor } from '../src/utils/salesforce-soap-auth.util';
+import {
+  ensureSalesforceUserLanguage,
+  loginToSalesforceViaSoapFrontdoor,
+  type SoapLoginResult,
+} from '../src/utils/salesforce-soap-auth.util';
 import { ensureSalesforceAppSelected } from '../src/utils/sf-registration-verification.util';
 import { optionalOnTimeout } from '../src/utils/soft-failure.util';
 
 const authFile = path.resolve(__dirname, '../playwright/.auth/sf-user.json');
+const salesforceLanguage = 'en_US';
 
 test('authenticate Salesforce user and save storage state', async ({ browser }, testInfo) => {
   const homeUrl = process.env.SF_HOME_URL;
@@ -17,6 +22,7 @@ test('authenticate Salesforce user and save storage state', async ({ browser }, 
   // Own a fresh context/page for setup so the persisted storage state starts from a clean login.
   const context = await browser.newContext();
   const page = await context.newPage();
+  let soapLoginResult: SoapLoginResult | undefined;
 
   try {
     await runAuthStep(
@@ -24,7 +30,7 @@ test('authenticate Salesforce user and save storage state', async ({ browser }, 
       page,
       testInfo,
       async () => {
-        await loginToSalesforceViaSoapFrontdoor(page);
+        soapLoginResult = await loginToSalesforceViaSoapFrontdoor(page);
       }
     );
 
@@ -35,6 +41,24 @@ test('authenticate Salesforce user and save storage state', async ({ browser }, 
       async () => {
         await gotoSfHomeWithRecovery(page, homeUrl);
         await ensureSalesforceAppSelected(page);
+      }
+    );
+
+    await runAuthStep(
+      `Set Salesforce language to ${salesforceLanguage}`,
+      page,
+      testInfo,
+      async () => {
+        if (!soapLoginResult) {
+          throw new Error('SOAP login result was not captured; cannot update Salesforce user language.');
+        }
+
+        const languageChanged = await ensureSalesforceUserLanguage(soapLoginResult, salesforceLanguage);
+        if (languageChanged) {
+          await reloadSalesforceWithRecovery(page);
+          await gotoSfHomeWithRecovery(page, homeUrl);
+          await ensureSalesforceAppSelected(page);
+        }
       }
     );
 
@@ -157,5 +181,17 @@ async function isAuthenticatedLightningUrl(page: Page): Promise<boolean> {
 
 function isRecoverableSalesforceNavigationRace(message: string): boolean {
   return /ERR_ABORTED|interrupted by another navigation|contentDoor/i.test(message);
+}
+
+async function reloadSalesforceWithRecovery(page: Page): Promise<void> {
+  try {
+    await page.reload({ waitUntil: 'commit', timeout: 45000 });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (!isRecoverableSalesforceNavigationRace(message)) {
+      throw error;
+    }
+    console.warn(`[auth.setup] Salesforce reload was interrupted by a transient redirect and will continue to readiness polling. URL: ${page.url()}. Cause: ${message}`);
+  }
 }
 

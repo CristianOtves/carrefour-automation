@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-05-08T12:32:30.394Z",
-  "runId": "run-1778243460809",
+  "generatedAt": "2026-05-08T13:32:34.249Z",
+  "runId": "run-1778246906098",
   "epics": [
     {
       "epic": "auth.setup.ts",
@@ -14,9 +14,9 @@
                 "status": "PASS",
                 "failureReason": "",
                 "failedStep": "",
-                "updatedAt": "2026-05-08T12:32:30.394Z",
-                "runId": "run-1778243460809",
-                "durationMs": 9962
+                "updatedAt": "2026-05-08T13:32:34.249Z",
+                "runId": "run-1778246906098",
+                "durationMs": 19353
               }
             }
           ]
@@ -34,10 +34,9 @@
               "latest": {
                 "status": "PASS",
                 "failureReason": "",
-                "failedStep": "",
-                "updatedAt": "2026-05-08T12:32:30.394Z",
-                "runId": "run-1778243460809",
-                "durationMs": 75642
+                "updatedAt": "2026-05-08T13:10:11.775Z",
+                "runId": "run-1778245728680",
+                "durationMs": 70537
               }
             }
           ]
@@ -155,9 +154,10 @@
               "latest": {
                 "status": "PASS",
                 "failureReason": "",
-                "updatedAt": "2026-05-06T06:14:23.162Z",
-                "runId": "run-1778046730436",
-                "durationMs": 240274
+                "failedStep": "",
+                "updatedAt": "2026-05-08T13:32:34.249Z",
+                "runId": "run-1778246906098",
+                "durationMs": 226179
               }
             }
           ]
