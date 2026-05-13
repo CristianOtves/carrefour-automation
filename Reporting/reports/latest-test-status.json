@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-05-11T12:06:26.454Z",
-  "runId": "run-1778500083638",
+  "generatedAt": "2026-05-13T09:26:24.325Z",
+  "runId": "run-1778663246087",
   "epics": [
     {
       "epic": "auth.setup.ts",
@@ -14,9 +14,9 @@
                 "status": "PASS",
                 "failureReason": "",
                 "failedStep": "",
-                "updatedAt": "2026-05-11T12:06:26.454Z",
-                "runId": "run-1778500083638",
-                "durationMs": 6427
+                "updatedAt": "2026-05-13T09:26:24.325Z",
+                "runId": "run-1778663246087",
+                "durationMs": 13697
               }
             }
           ]
@@ -35,9 +35,45 @@
                 "status": "PASS",
                 "failureReason": "",
                 "failedStep": "",
-                "updatedAt": "2026-05-11T12:06:26.454Z",
-                "runId": "run-1778500083638",
-                "durationMs": 75952
+                "updatedAt": "2026-05-13T09:26:24.325Z",
+                "runId": "run-1778663246087",
+                "durationMs": 81921
+              }
+            }
+          ]
+        },
+        {
+          "specFile": "plp-product-price-match-selected-store-price.spec.ts",
+          "tests": [
+            {
+              "testName": "E2E non-restrictive registration followed by account and contact updates",
+              "latest": {
+                "status": "PASS",
+                "failureReason": "",
+                "updatedAt": "2026-05-12T08:29:40.569Z",
+                "runId": "run-1778574489806",
+                "durationMs": 78637
+              }
+            },
+            {
+              "testName": "PLP product price match selected store price",
+              "latest": {
+                "status": "PASS",
+                "failureReason": "",
+                "updatedAt": "2026-05-12T12:13:21.365Z",
+                "runId": "run-1778587915302",
+                "durationMs": 72861
+              }
+            },
+            {
+              "testName": "The PLP must display the prices corresponding to the product offers of the selected store",
+              "latest": {
+                "status": "PASS",
+                "failureReason": "",
+                "failedStep": "",
+                "updatedAt": "2026-05-13T09:26:24.325Z",
+                "runId": "run-1778663246087",
+                "durationMs": 13504
               }
             }
           ]
@@ -51,9 +87,9 @@
                 "status": "PASS",
                 "failureReason": "",
                 "failedStep": "",
-                "updatedAt": "2026-05-11T12:06:26.454Z",
-                "runId": "run-1778500083638",
-                "durationMs": 126679
+                "updatedAt": "2026-05-13T09:26:24.325Z",
+                "runId": "run-1778663246087",
+                "durationMs": 123069
               }
             }
           ]
@@ -67,9 +103,9 @@
                 "status": "PASS",
                 "failureReason": "",
                 "failedStep": "",
-                "updatedAt": "2026-05-11T12:06:26.454Z",
-                "runId": "run-1778500083638",
-                "durationMs": 138647
+                "updatedAt": "2026-05-13T09:26:24.325Z",
+                "runId": "run-1778663246087",
+                "durationMs": 129646
               }
             }
           ]
@@ -83,9 +119,9 @@
                 "status": "PASS",
                 "failureReason": "",
                 "failedStep": "",
-                "updatedAt": "2026-05-11T12:06:26.454Z",
-                "runId": "run-1778500083638",
-                "durationMs": 116107
+                "updatedAt": "2026-05-13T09:26:24.325Z",
+                "runId": "run-1778663246087",
+                "durationMs": 111547
               }
             }
           ]
@@ -99,9 +135,9 @@
                 "status": "PASS",
                 "failureReason": "",
                 "failedStep": "",
-                "updatedAt": "2026-05-11T12:06:26.454Z",
-                "runId": "run-1778500083638",
-                "durationMs": 173114
+                "updatedAt": "2026-05-13T09:26:24.325Z",
+                "runId": "run-1778663246087",
+                "durationMs": 144578
               }
             }
           ]
@@ -115,9 +151,9 @@
                 "status": "PASS",
                 "failureReason": "",
                 "failedStep": "",
-                "updatedAt": "2026-05-11T12:06:26.454Z",
-                "runId": "run-1778500083638",
-                "durationMs": 119184
+                "updatedAt": "2026-05-13T09:26:24.325Z",
+                "runId": "run-1778663246087",
+                "durationMs": 141549
               }
             }
           ]
@@ -131,9 +167,9 @@
                 "status": "PASS",
                 "failureReason": "",
                 "failedStep": "",
-                "updatedAt": "2026-05-11T12:06:26.454Z",
-                "runId": "run-1778500083638",
-                "durationMs": 148579
+                "updatedAt": "2026-05-13T09:26:24.325Z",
+                "runId": "run-1778663246087",
+                "durationMs": 176325
               }
             }
           ]
@@ -162,9 +198,9 @@
                 "status": "PASS",
                 "failureReason": "",
                 "failedStep": "",
-                "updatedAt": "2026-05-11T12:06:26.454Z",
-                "runId": "run-1778500083638",
-                "durationMs": 193525
+                "updatedAt": "2026-05-13T09:26:24.325Z",
+                "runId": "run-1778663246087",
+                "durationMs": 194671
               }
             }
           ]

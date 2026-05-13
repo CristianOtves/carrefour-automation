@@ -1,9 +1,15 @@
-import { expect, request, type Page } from '@playwright/test';
+import { expect, request, type APIRequestContext, type Page } from '@playwright/test';
 
 export type SoapLoginResult = {
   sessionId: string;
   serverUrl: string;
   userId: string;
+  apiVersion: string;
+};
+
+export type SalesforceRestApiContext = {
+  api: APIRequestContext;
+  instanceOrigin: string;
   apiVersion: string;
 };
 
@@ -29,6 +35,26 @@ export async function createSoapFrontdoorUrlFromEnv(): Promise<string> {
     serverUrl,
     homeUrl: env.homeUrl,
   });
+}
+
+// Creates an authenticated Salesforce REST API context from the shared SOAP env credentials.
+export async function createSalesforceRestApiContextFromEnv(): Promise<SalesforceRestApiContext> {
+  const env = readSoapEnv();
+  const { sessionId, serverUrl, apiVersion } = await soapLogin({
+    soapLoginBaseUrl: env.soapLoginBaseUrl,
+    username: env.username,
+    passwordWithToken: env.passwordWithToken,
+    apiVersion: env.apiVersion,
+  });
+  const instanceOrigin = new URL(serverUrl).origin;
+  const api = await request.newContext({
+    baseURL: instanceOrigin,
+    extraHTTPHeaders: {
+      Authorization: `Bearer ${sessionId}`,
+    },
+  });
+
+  return { api, instanceOrigin, apiVersion };
 }
 // Navigates through SOAP frontdoor and waits until Lightning shell is reached.
 export async function loginToSalesforceViaSoapFrontdoor(page: Page): Promise<SoapLoginResult> {
@@ -240,4 +266,3 @@ function buildPasswordWithToken(
 
   return `${password}${securityToken}`;
 }
-
