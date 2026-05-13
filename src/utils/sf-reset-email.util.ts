@@ -153,7 +153,7 @@ function readImapEnv(): ImapEnv {
   return { host, port, secure, username, password, mailboxes };
 }
 
-// Reads one or more IMAP folders to poll. Gmail spam is often "[Gmail]/Spam".
+// Reads one or more IMAP folders to poll. Gmail reset emails may be archived by filters.
 function readImapMailboxes(): string[] {
   const fromList = process.env.MAIL_IMAP_MAILBOXES?.trim();
   if (fromList) {
@@ -238,9 +238,10 @@ async function fetchResetLinkFromImapOnce(
   }
 }
 
-// Uses IMAP folder metadata plus common Gmail aliases so Spam/Junk delivery is still found.
+// Uses IMAP folder metadata plus common Gmail aliases so archived or Spam/Junk delivery is still found.
 async function resolveImapMailboxes(client: ImapFlow, configuredMailboxes: string[]): Promise<string[]> {
   const commonSpamFolders = ['[Gmail]/Spam', '[Google Mail]/Spam', 'Spam', 'Junk', 'Courrier indésirable'];
+  const commonAllMailFolders = ['[Gmail]/All Mail', '[Google Mail]/All Mail', 'All Mail', 'Tous les messages'];
   const discovered: string[] = [];
 
   const listedMailboxes = await client.list().catch(() => []);
@@ -251,12 +252,19 @@ async function resolveImapMailboxes(client: ImapFlow, configuredMailboxes: strin
     const specialUse = entry.specialUse ?? '';
     const flags = Array.isArray(entry.flags) ? entry.flags.join(' ') : Array.from(entry.flags ?? []).join(' ');
     const searchable = normalizeForSearch(`${path} ${specialUse} ${flags}`);
-    if (searchable.includes('spam') || searchable.includes('junk') || searchable.includes('\\junk')) {
+    if (
+      searchable.includes('spam') ||
+      searchable.includes('junk') ||
+      searchable.includes('\\junk') ||
+      searchable.includes('\\all') ||
+      searchable.includes('all mail') ||
+      searchable.includes('tous les messages')
+    ) {
       discovered.push(path);
     }
   }
 
-  return uniqueStrings([...configuredMailboxes, ...discovered, ...commonSpamFolders]);
+  return uniqueStrings([...configuredMailboxes, ...discovered, ...commonAllMailFolders, ...commonSpamFolders]);
 }
 
 // Requests an app-only Microsoft Graph access token.

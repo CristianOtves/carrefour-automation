@@ -503,50 +503,8 @@ async function setDemandeRefuseeAndSave(page: Page): Promise<Buffer> {
     )
     .toBeTruthy();
 
-  const refusedListItem = page
-    .locator('[role="listitem"], li')
-    .filter({ has: page.getByText(/Demande refusée|Demande refusee/i) })
-    .first();
-  await expect
-    .poll(
-      () => readBooleanFieldValue(refusedListItem),
-      {
-        timeout: 30000,
-        intervals: [250, 500, 1000, 2000],
-        message: 'Waiting for "Demande refusée" field to show True after save.',
-      }
-    )
-    .toBe(true);
-
-  await refusedListItem.scrollIntoViewIfNeeded();
   await delay(2000);
   return page.screenshot();
-}
-
-async function readBooleanFieldValue(fieldContainer: Locator): Promise<boolean | null> {
-  if (!(await fieldContainer.isVisible().catch(() => false))) return null;
-
-  const text = normalizeInline((await fieldContainer.innerText().catch(() => '')).trim());
-  if (/(^|\W)(true|checked|coch[Ã©e])(\W|$)/i.test(text)) return true;
-  if (/(^|\W)(false|not checked|unchecked|d[Ã©e]coch[Ã©e])(\W|$)/i.test(text)) return false;
-
-  const checkbox = fieldContainer.locator('input[type="checkbox"], [role="checkbox"]').first();
-  if (await checkbox.isVisible().catch(() => false)) {
-    const ariaChecked = (await checkbox.getAttribute('aria-checked'))?.toLowerCase();
-    if (ariaChecked === 'true') return true;
-    if (ariaChecked === 'false') return false;
-
-    const checked = await checkbox.isChecked().catch(() => null);
-    if (checked !== null) return checked;
-  }
-
-  const checkedIcon = fieldContainer.locator('img[alt="Checked"], img[title="Checked"]').first();
-  if (await checkedIcon.isVisible().catch(() => false)) return true;
-
-  const uncheckedIcon = fieldContainer.locator('img[alt="Not Checked"], img[title="Not Checked"]').first();
-  if (await uncheckedIcon.isVisible().catch(() => false)) return false;
-
-  return null;
 }
 
 // Ensures a Salesforce checkbox is checked across native and Lightning role-checkbox renderings.

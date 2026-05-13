@@ -740,12 +740,39 @@ export async function logoutFromFront(page: Page): Promise<void> {
 
 // Opens the customer front channel before credential login, avoiding Salesforce setup/BO URLs.
 export async function openFrontLoginStart(page: Page, frontBaseUrl: string): Promise<void> {
-  await page.goto(frontBaseUrl, { waitUntil: 'domcontentloaded' });
+  await gotoFrontWithNavigationRaceRecovery(page, frontBaseUrl);
   await dismissCookies(page, 5000);
 
   const url = page.url();
   if (/\/lightning\/|salesforce\.com\/setup|\/secur\/frontdoor\.jsp/i.test(url)) {
     throw new Error(`Expected customer front URL before login, but landed on Salesforce/BO URL: ${url}`);
+  }
+}
+
+async function gotoFrontWithNavigationRaceRecovery(page: Page, url: string): Promise<void> {
+  try {
+    await page.goto(url, { waitUntil: 'domcontentloaded' });
+    return;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const currentUrl = page.url();
+    const isSameTarget = sameUrlIgnoringTrailingSlash(currentUrl, url);
+    const isNavigationRace = /interrupted by another navigation|ERR_ABORTED/i.test(message);
+    if (!isNavigationRace || !isSameTarget) throw error;
+
+    await page.waitForLoadState('domcontentloaded').catch(() => undefined);
+  }
+}
+
+function sameUrlIgnoringTrailingSlash(actual: string, expected: string): boolean {
+  try {
+    const actualUrl = new URL(actual);
+    const expectedUrl = new URL(expected);
+    actualUrl.pathname = actualUrl.pathname.replace(/\/+$/, '');
+    expectedUrl.pathname = expectedUrl.pathname.replace(/\/+$/, '');
+    return actualUrl.toString() === expectedUrl.toString();
+  } catch {
+    return actual.replace(/\/+$/, '') === expected.replace(/\/+$/, '');
   }
 }
 

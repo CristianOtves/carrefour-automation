@@ -76,7 +76,7 @@ export async function ensureAuthenticated(
   }
 }
 
-// Navigates with bounded retries to tolerate transient ERR_ABORTED/interrupted navigation races in Lightning.
+// Navigates with bounded retries to tolerate transient Lightning navigation failures.
 export async function gotoWithAbortRecovery(page: Page, url: string): Promise<void> {
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
@@ -84,8 +84,10 @@ export async function gotoWithAbortRecovery(page: Page, url: string): Promise<vo
       return;
     } catch (error) {
       const message = String(error);
-      const isNavigationRace = /ERR_ABORTED|interrupted by another navigation/i.test(message);
-      if (!isNavigationRace) throw error;
+      const isRecoverableNavigationError = /ERR_ABORTED|ERR_TIMED_OUT|Timeout.*page\.goto|interrupted by another navigation/i.test(
+        message
+      );
+      if (!isRecoverableNavigationError) throw error;
 
       try {
         await page.waitForLoadState('domcontentloaded');
@@ -1140,5 +1142,4 @@ function searchRetryDelayMs(attempt: number): number {
   if (attempt <= 6) return 7000;
   return 12000;
 }
-
 

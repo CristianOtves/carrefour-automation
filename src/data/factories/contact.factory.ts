@@ -45,8 +45,10 @@ export function generateFrenchPhones(): FrenchPhones {
 }
 // Builds or transforms data for generate unique email.
 export function generateUniqueEmail(): string {
-  const base = process.env.TEST_EMAIL_BASE?.trim() || 'shrirangosftest';
-  const rawDomain = process.env.TEST_EMAIL_DOMAIN?.trim() || 'gmail.com';
+  const mailboxEmail = process.env.MAIL_IMAP_USERNAME?.trim();
+  const mailboxParts = mailboxEmail?.match(/^([^@]+)@(.+)$/);
+  const base = process.env.TEST_EMAIL_BASE?.trim() || mailboxParts?.[1] || 'cristithetester';
+  const rawDomain = process.env.TEST_EMAIL_DOMAIN?.trim() || mailboxParts?.[2] || 'gmail.com';
   const domain = rawDomain.startsWith('@') ? rawDomain : `@${rawDomain}`;
   return `${base}+${buildUniqueEmailSuffix()}${domain}`;
 }
@@ -86,4 +88,3 @@ function buildUniqueEmailSuffix(): string {
   generatedEmailSuffixes.add(fallback);
   return fallback;
 }
-
